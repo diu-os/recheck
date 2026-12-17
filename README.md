@@ -5,7 +5,8 @@ and no DIU OS code. You do not need Rust or access to the DIU OS repository.
 
 - One file, Python **3.8 or newer**, standard library only. Tested on 3.8 and 3.12.
 - **Level 1** recomputes every digest (SHA-256 fingerprint) in the export from the files.
-- **Level 2** solves the Rosenzweig-MacArthur model again and compares every number.
+- **Level 2** solves the Rosenzweig-MacArthur model again and compares every number. From that
+  solution and the data it works out R-squared, and from R-squared the verdict (PASS, FAIL, ...).
 
 ## 1. What to ask the owner for
 
@@ -36,7 +37,9 @@ python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3
 | Line | Meaning |
 |---|---|
 | `[MATCH]` | the recomputed value equals the recorded one |
-| `[MISMATCH]` | it does not; both values are printed in full |
+| `[MISMATCH]` | it does not; both values are printed |
+| `r_squared recomputed ... = recorded` | level 2: R-squared from the new trajectory and the data (section 6) |
+| `outcome recomputed ... = recorded` | level 2: the verdict from the criterion and that R-squared (section 6) |
 | `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
 | `[NONE]` | the export has no such item, for example no criterion was declared |
 | `dt, steps ... [from export ...]` | the time step and step count come from the manifest |
@@ -57,19 +60,25 @@ manifest says the same thing in two places, so they are counted apart.
 **Level 1 proves** that the files agree with each other: the CSV, the parameters, the criterion,
 the data set and the list of attempts are the ones the digests were computed from.
 
-**Level 2 proves** that the equations below, with the parameters in the export, give exactly
-this CSV. You do not have to trust the script either: sections 5 and 6 are enough to write your
-own.
+**Level 2 proves** three more things:
+
+- the equations below, with the parameters in the export, give exactly this CSV;
+- this trajectory and the data set in the export give exactly the recorded R-squared;
+- the criterion in the export, applied to it, gives the recorded outcome. In the example the
+  criterion is `fit.r_squared >= 0.5` and R-squared is 0.199, so the outcome is `FAIL`.
+
+You do not have to trust the script either: sections 5 to 7 are enough to write your own.
 
 **Neither level proves**
 
 - that the data are right: their values, units and source;
 - that the model suits the data, that the parameters can be determined from it, or that the
   criterion is a sensible one;
-- that repeating the fit gives the same parameters. The fitting itself is not repeated;
-- that the outcome follows from the measurements. You can see that by eye: compare
-  `system.spine.criterion` with `evidence.measurements`. In the example the criterion is
-  `fit.r_squared >= 0.5` and the measurement is 0.199, so the outcome is `FAIL`;
+- that repeating the fit gives the same parameters. The fitting itself is not repeated, so what
+  the solver reported about itself (`converged`, `stalled`, `gradient_norm`, `within_bounds`,
+  `iterations`) is taken from the export;
+- the measurements of *other* attempts of the same experiment. Level 2 checks that their outcomes
+  follow from their recorded measurements, no more;
 - who made the export, and when. No digest covers the author, title, dates or the list of other
   experiments. Someone who edits the files and recomputes every digest passes level 1. This is
   why you ask for `evidence_digest` by another route.
@@ -131,7 +140,73 @@ The model uses only + - * /, which IEEE 754 defines to the last bit, so the resu
 depend on the computer. A compiler that merges a multiplication and an addition into one
 operation (FMA) can break this. Python does not do that.
 
-## 6. The digests
+## 6. The measurement and the verdict
+
+This section is about an export of a **fit**: `system.run.fit` is present.
+
+**Which numbers are compared.** `system.run.fit.dataset` holds the data table (`raw.data`) and the
+`binding`, which says which column is the time and which columns are prey (`n`) and predators
+(`p`). Every row and both columns are used, the first row too, with equal weights. The column
+units are not converted and measurement uncertainties are not used.
+
+**The model at the time of a data row.** The data time is used as the model time as it stands:
+t = 3 in the table is t = 3 in the model. For a data time `t`:
+
+- `x = t / dt`, `i` = x rounded down, and the model value is
+  `m = y[i] + (y[i+1] - y[i]) * (x - i)`: a straight line between two steps;
+- `t` at or below 0 takes the first value;
+- the solution used has `ceil(largest t / dt)` steps: the beginning of the CSV, or, if the data go
+  beyond the CSV, the model solved further. At or after its end the last value is taken.
+
+**R-squared.** There is one number for prey and predators **together**, not one per column:
+
+```
+mean   = average of all observed values, both columns in one list
+ss_res = sum of (model - observed)^2 over all of them
+ss_tot = sum of (observed - mean)^2 over all of them
+R2     = 1 - ss_res / ss_tot        (0 if ss_tot is 0)
+```
+
+1 is a perfect fit, 0 is no better than the single number `mean`, and below 0 is worse than it.
+Because the mean is common to both columns, R2 differs from what you get column by column.
+
+**No tolerance.** DIU OS stores R2 as computed, without rounding, so the script asks for the same
+64-bit number. To get it, add the values one by one, row by row, prey before predators. Do not use
+Python's `sum()`: since version 3.12 it corrects rounding errors and may change the last digit.
+
+**The criterion** (`system.spine.criterion`) is a list of conditions. Each has a `metric` (a path
+such as `fit.r_squared`), an `op` and a `threshold`:
+
+| `op` | The condition holds if |
+|---|---|
+| `lt`, `le`, `gt`, `ge` | value <, <=, >, >= threshold |
+| `within` | the distance between value and threshold is at most `tolerance` |
+
+**The verdict.** For a fit the first question is whether there is a measurement at all. There is
+none if one of these is true, and then the outcome is `INCONCLUSIVE` and the criterion is not read:
+
+- `converged` is not 1;
+- `stalled` is 1 and `gradient_norm` is exactly 0: the solver stopped where the model does not
+  react to the parameters. Older exports lack these two fields, and then this rule is not used;
+- R2 is missing or is not a finite number;
+- `within_bounds` is not 1: the parameters left the region the model allows.
+
+A bad R2, even below 0, is a measurement. Then the conditions are read, and the first line that
+applies gives the outcome:
+
+| Conditions | Outcome |
+|---|---|
+| there are none, or no metric is present (absent or null) | `NOT_APPLICABLE` |
+| some hold and some do not | `PARTIAL` |
+| none holds, at least one does not | `FAIL` |
+| one could not be read: the metric is absent or is not a number | `INCONCLUSIVE` |
+| all hold | `PASS` |
+
+**A run that is not a fit** has no R2. Its criterion reads the result itself (`params`, `dt`,
+`steps`), and only the second table applies. Level 2 compares each metric of the criterion with the
+new result.
+
+## 7. The digests
 
 A digest is computed in two steps:
 
@@ -182,16 +257,16 @@ printf '%s' '{"all":[{"metric":"fit.r_squared","op":"ge","threshold":0.5}]}' | s
 a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f
 ```
 
-## 7. `engine_ref` points to a closed repository
+## 8. `engine_ref` points to a closed repository
 
 `engine_ref` looks like `diu_simulation_engine@8d49279`. The part after `@` is a commit of the
 DIU OS repository, which is private, so a link to it gives you 404. It is only a label: two
 exports with the same label were computed by the same build.
 
-You do not need that code. Everything the numbers depend on is in sections 5 and 6, and level 2
+You do not need that code. Everything the numbers depend on is in sections 5 to 7, and level 2
 gets the same bits without it.
 
-## 8. Where each rule comes from
+## 9. Where each rule comes from
 
 For readers who do have the source. The first two files are also public, in
 [`diu-os/diu-kernel`](https://github.com/diu-os/diu-kernel) (there without the `kernel/` prefix).
@@ -205,12 +280,19 @@ For readers who do have the source. The first two files are also public, in
 | `build_result` | `build_result` in `rm.rs`, `sir.rs`, `seir.rs`, `dst.rs` |
 | `resolve_params` | `params_from_manifest` in the same four files |
 | step and step count | `RM_DT`, `RM_STEPS` in `rm.rs`, and the same in the others |
+| `fit_r_squared` | `fit.rs` `bind_data`, `run_solver` (how far the model is solved); `apps/api-gateway/src/fitting/mod.rs` `fit` (R-squared) |
+| `interpolate` | `fit.rs` `interpolate_grid` |
+| `r_squared` stored unrounded | `fit.rs` `fit_measurements` |
+| `condition_holds` | `kernel/src/criterion.rs` `Criterion::verdict` |
+| `fit_is_measured` | `kernel/src/criterion.rs` `fit_no_measurement` |
+| `expected_outcome` | `kernel/src/criterion.rs` `evaluate_fit`, `evaluate`; `evidence.rs` `expected_outcome` |
+| a run that is not a fit | `evidence.rs` `measurements_for` |
 | run evidence | `evidence.rs` `run_evidence` |
 | `export_evidence` | `evidence.rs` `export_evidence`, `export_attempt` |
 | the data set as hashed | `datasets.rs` `canonical_form` |
 | `read_series` | `exports.rs` `download_timeseries_csv` |
 
-## 9. Which exports are supported
+## 10. Which exports are supported
 
 | Module | Level 1 | Level 2 |
 |---|---|---|
@@ -219,13 +301,15 @@ For readers who do have the source. The first two files are also public, in
 | others | all digests except `content_hash` (exit 2) | no (exit 2) |
 
 Manifest version 2 only. Exports of a fit sealed before mid-December 2026 do not contain the data
-set, so `dataset_digest` cannot be checked and the exit code is 2.
+set, so `dataset_digest` (and, at level 2, R-squared and the outcome) cannot be checked and the
+exit code is 2. The same happens if the data times need more than 1 000 000 steps.
 
-## 10. Files
+## 11. Files
 
 - `recheck.py`: the script. It is all you need.
 - `fixtures/rm_prod_3a0c98e9`: a real export from diu-os.com, a fit to the Hudson Bay hare and
   lynx data. The author's name was replaced with "Test Author"; no digest covers it.
 - `fixtures/rm_hudson_bay_local`, `fixtures/sir_local`: exports from a test server.
-- `fixtures/*.json`: small test vectors.
+- `fixtures/*.json`: small test vectors. `r_squared_vectors.json` and `outcome_vectors.json` cover
+  the cases of section 6 and can test a script of your own.
 - `test_recheck.py`: the tests. Run `python3 -I test_recheck.py -v`.
