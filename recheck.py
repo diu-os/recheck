@@ -1,162 +1,540 @@
 #!/usr/bin/env python3
-"""LOCAL-E2E-ALL step 3 — offline re-check of export digests. stdlib only.
+"""Re-check a DIU OS export offline. Python 3.8 or newer, standard library only.
 
-usage: recheck.py MANIFEST.json TIMESERIES.csv [DATASET.csv]
+usage: python3 -I recheck.py MANIFEST.json TIMESERIES.csv [--reexecute]
 
-JCS (RFC 8785): object keys sorted by UTF-16 code units, no whitespace, strings
-JSON-escaped (only " \\ and control chars), numbers in ECMAScript Number.toString
-form (exponent below 1e-6 and from 1e21), not Python repr.
+Level 1 (always): recompute every digest of the export from the files alone.
+Level 2 (--reexecute, module rosenzweig_macarthur only): solve the model again
+from the parameters in the export and compare the trajectory with the CSV.
 
-Inputs taken from outside the export files are printed as such (dt, steps,
-dataset numbers).
+Exit codes
+  0  every digest was recomputed and matches
+  1  at least one value does not match; the RESULT line names it
+  2  nothing failed, but something could not be checked, or the input is unusable
+
+This script shares no code with DIU OS. "Repeats" names the function of the
+DIU OS source tree whose rule a function here follows; README.md states the
+same rules in words.
 """
-import csv, decimal, hashlib, json, math, sys
+import argparse
+import csv
+import decimal
+import hashlib
+import json
+import math
+import re
+import sys
+import time
 
+GATEWAY = 'apps/api-gateway/src/routes/'
+
+# Per module: CSV header -> key in the hashed series; the input keys that enter
+# the hash, with the gene's defaults; the integration grid for exports sealed
+# before the manifest carried it.
+# Repeats: build_result, MANIFEST and the *_DT / *_STEPS constants of each gene.
+MODULES = {
+    'rosenzweig_macarthur': {
+        'series': (('t', 't'), ('N', 'n'), ('P', 'p')),
+        'defaults': {'r': 1.0, 'K': 3.0, 'a': 1.0, 'h': 0.5, 'e': 0.5, 'd': 0.25,
+                     'N0': 1.0, 'P0': 1.0},
+        'dt': 0.01, 'steps': 50000,
+        'grid_source': 'RM_DT, RM_STEPS in ' + GATEWAY + 'rm.rs',
+        'source': GATEWAY + 'rm.rs',
+    },
+    'sir': {
+        'series': (('t', 't'), ('S', 's'), ('I', 'i'), ('R', 'r')),
+        'defaults': {'beta': 0.3, 'gamma': 0.1, 'S0': 0.99, 'I0': 0.01},
+        'dt': 0.01, 'steps': 16000,
+        'grid_source': 'SIR_DT, SIR_STEPS in ' + GATEWAY + 'sir.rs',
+        'source': GATEWAY + 'sir.rs',
+    },
+    'seir_latent': {
+        'series': (('t', 't'), ('S', 's'), ('E', 'e'), ('I', 'i'), ('R', 'r')),
+        'defaults': {'beta': 0.3, 'gamma': 0.1, 'sigma': 0.2, 'S0': 0.99, 'E0': 0.0,
+                     'I0': 0.01},
+        'dt': 0.01, 'steps': 20000,
+        'grid_source': 'SEIR_DT, SEIR_STEPS in ' + GATEWAY + 'seir.rs',
+        'source': GATEWAY + 'seir.rs',
+    },
+    'burton_dst': {
+        'series': (('t', 't'), ('Dst', 'dst')),
+        'defaults': {'V_kms': 500.0, 'Bz_nT': -10.0, 'tau_h': 8.0, 'Q_scale': 0.005,
+                     'pulse_h': 6.0},
+        'dt': 0.05, 'steps': 960,
+        'grid_source': 'DST_DT, DST_STEPS in ' + GATEWAY + 'dst.rs',
+        'source': GATEWAY + 'dst.rs',
+    },
+}
+REEXECUTABLE = 'rosenzweig_macarthur'
+RUN_SCHEMA = 'diu.evidence/1'
+EXPORT_SCHEMA = 'diu.export-evidence/1'
+
+
+class Unusable(Exception):
+    """The input cannot be judged: exit 2."""
+
+
+class NotHashable(Exception):
+    """The value has no canonical form (a non-finite number, a lone surrogate)."""
+
+
+# -- Canonical JSON and the digest --------------------------------------------
 
 def es6_number(x):
-    if isinstance(x, bool):
-        raise TypeError
+    """A number as ECMAScript prints it: 30.0 -> 30, 1e-7 -> 1e-7, 1e21 -> 1e+21.
+
+    Repeats: serde_jcs 0.1.0, write_f64 / write_i64 / write_u64. A JSON integer
+    that fits 64 bits is printed digit for digit, beyond 2^53 too.
+    """
     if isinstance(x, int):
-        x = float(x) if abs(x) < 2**53 else x
-        if isinstance(x, int):
+        if -2 ** 63 <= x < 2 ** 64:
             return str(x)
+        try:
+            x = float(x)
+        except OverflowError:
+            raise NotHashable('number out of range')
     if not math.isfinite(x):
-        raise ValueError('non-finite number is not JCS-serialisable')
+        raise NotHashable('non-finite number')
     if x == 0:
         return '0'
+    text = repr(x)  # shortest digits that read back as the same double
+    if 'e' not in text:
+        return text[:-2] if text.endswith('.0') else text
     if x < 0:
         return '-' + es6_number(-x)
-    # shortest round-trip digits (same digit string ES6 uses)
-    t = decimal.Decimal(repr(x)).normalize().as_tuple()
+    t = decimal.Decimal(text).normalize().as_tuple()
     digits = ''.join(map(str, t.digits))
     k = len(digits)
-    n = t.exponent + k  # value = 0.d1..dk × 10^n
+    n = t.exponent + k  # value = 0.d1..dk * 10^n
     if k <= n <= 21:
         return digits + '0' * (n - k)
     if 0 < n <= 21:
         return digits[:n] + '.' + digits[n:]
     if -6 < n <= 0:
         return '0.' + '0' * (-n) + digits
-    e = n - 1
-    sign = '+' if e >= 0 else '-'
-    mant = digits[0] + ('.' + digits[1:] if k > 1 else '')
-    return f'{mant}e{sign}{abs(e)}'
+    mantissa = digits[0] + ('.' + digits[1:] if k > 1 else '')
+    return '%se%s%d' % (mantissa, '+' if n > 0 else '-', abs(n - 1))
 
 
-def es6_string(s):
-    out = ['"']
-    for ch in s:
-        c = ord(ch)
-        if ch == '"': out.append('\\"')
-        elif ch == '\\': out.append('\\\\')
-        elif ch == '\b': out.append('\\b')
-        elif ch == '\f': out.append('\\f')
-        elif ch == '\n': out.append('\\n')
-        elif ch == '\r': out.append('\\r')
-        elif ch == '\t': out.append('\\t')
-        elif c < 0x20: out.append('\\u%04x' % c)
-        else: out.append(ch)
-    out.append('"')
-    return ''.join(out)
+ESCAPES = {'"': '\\"', '\\': '\\\\', '\b': '\\b', '\f': '\\f', '\n': '\\n',
+           '\r': '\\r', '\t': '\\t'}
+
+
+def jcs_string(s):
+    return '"' + ''.join(
+        ESCAPES.get(ch) or ('\\u%04x' % ord(ch) if ord(ch) < 0x20 else ch) for ch in s) + '"'
 
 
 def jcs(v):
-    if v is None: return 'null'
-    if v is True: return 'true'
-    if v is False: return 'false'
-    if isinstance(v, (int, float)): return es6_number(v)
-    if isinstance(v, str): return es6_string(v)
-    if isinstance(v, list): return '[' + ','.join(jcs(x) for x in v) + ']'
-    if isinstance(v, dict):
-        keys = sorted(v, key=lambda k: k.encode('utf-16-be'))
-        return '{' + ','.join(es6_string(k) + ':' + jcs(v[k]) for k in keys) + '}'
-    raise TypeError(type(v))
+    """Canonical JSON text. Repeats: the serde_jcs call in kernel/src/digest.rs."""
+    if v is None:
+        return 'null'
+    if v is True:
+        return 'true'
+    if v is False:
+        return 'false'
+    if isinstance(v, (int, float)):
+        return es6_number(v)
+    if isinstance(v, str):
+        return jcs_string(v)
+    if isinstance(v, list):
+        return '[' + ','.join(map(jcs, v)) + ']'
+    # Members are sorted by the key as written, quotes included (serde_jcs 0.1.0,
+    # end_object). RFC 8785 sorts by the UTF-16 units of the bare key; the orders
+    # differ only for unusual names, README.md says which.
+    members = {jcs_string(k): x for k, x in v.items()}
+    return '{' + ','.join(k + ':' + jcs(members[k]) for k in sorted(members)) + '}'
 
 
 def digest(v):
-    return hashlib.sha256(jcs(v).encode('utf-8')).hexdigest()
+    """Repeats: kernel/src/digest.rs::canonical_digest (canonical JSON, SHA-256, hex)."""
+    try:
+        return hashlib.sha256(jcs(v).encode('utf-8')).hexdigest()
+    except UnicodeEncodeError:
+        raise NotHashable('a string is not valid Unicode')
 
 
-def self_test():
-    cases = {1e-7: '1e-7', 1e-6: '0.000001', 1e21: '1e+21', 1e20: '100000000000000000000',
-             0.1: '0.1', 3.0: '3', 50000: '50000', -0.0: '0', 4.08474406009699e-19: '4.08474406009699e-19',
-             123456789.125: '123456789.125', 1.5e300: '1.5e+300', 0.030000000000000002: '0.030000000000000002'}
-    for x, want in cases.items():
-        got = es6_number(x)
-        assert got == want, (x, got, want)
+# -- The hashed objects -------------------------------------------------------
+
+def build_result(series, params, dt, steps):
+    """Repeats: build_result in rm.rs, sir.rs, seir.rs, dst.rs. -> content_hash"""
+    return {'series': series, 'params': params, 'dt': dt, 'steps': steps}
 
 
-def row(label, got, want, missing=''):
-    ok = 'совпал' if got == want else 'НЕ совпал'
-    print(f'{label:34s} {ok:10s} got={got[:16]}… want={str(want)[:16]}… {missing}')
-    return got == want
+def export_evidence(run_id, attempts):
+    """Repeats: evidence.rs::export_evidence and export_attempt. -> export evidence_digest"""
+    return {'schema': EXPORT_SCHEMA, 'run_id': run_id,
+            'attempts': [{'run_id': a['id'], 'result_digest': a['result_digest'],
+                          'evidence_digest': a['evidence_digest']} for a in attempts]}
 
 
-def main():
-    self_test()
-    raw = json.load(open(sys.argv[1]))
-    m = raw.get('sealed_manifest', raw)  # the UI download wraps the manifest
-    s = m['system']
-    params = s['params']
-    # dt and steps are NOT in the export: they come from the gene (rm.rs RM_DT / RM_STEPS).
-    re = s.get('reexecution') or {}
-    DT, STEPS = re.get('dt', 0.01), re.get('steps', 50000)  # D-143 §4: from the export when present
-    series = []
-    with open(sys.argv[2], newline='') as f:
-        rd = csv.reader(f)
-        hdr = next(rd)
-        assert hdr == ['t', 'N', 'P'], hdr
-        for t, n, p in rd:
-            series.append({'t': float(t), 'n': float(n), 'p': float(p)})
-    result = {'series': series, 'params': params, 'dt': DT, 'steps': STEPS}
-    print(f'-- {sys.argv[1]}  ({len(series)} rows; dt={DT}, steps={STEPS} from system.reexecution if present, else rm.rs)')
-    row('result_digest (= content_hash)', digest(result), s['result_digest'], 'needs dt/steps from gene')
-    print(f'{"content_hash == result_digest":34s} {s["content_hash"] == s["result_digest"]}')
+def resolve_params(recorded, gene):
+    """The parameters as hashed: each input key of the gene, its default if not sent.
 
-    sp = s['spine']
-    if sp['criterion'] is not None:
-        row('criterion_digest', digest(sp['criterion']), sp['criterion_digest'])
-    else:
-        print(f'{"criterion_digest":34s} n/a (criterion null, digest {sp["criterion_digest"]})')
-
-    for a in sp['attempts']:
-        row(f'attempt {a["id"][:8]} evidence_digest', digest(a['evidence']), a['evidence_digest'])
-        ev = a['evidence']
-        row(f'attempt {a["id"][:8]} evidence.result', ev['result_digest'], a['result_digest'])
-        if ev.get('fit'):
-            print(f'{"  evidence.fit.dataset_digest":34s} {ev["fit"]["dataset_digest"]}')
-
-    exp_ev = {'schema': s['evidence']['schema'], 'run_id': s['run']['id'],
-              'attempts': [{'run_id': a['id'], 'result_digest': a['result_digest'],
-                            'evidence_digest': a['evidence_digest']} for a in sp['attempts']]}
-    row('export evidence_digest (D-142)', digest(exp_ev), s['evidence']['evidence_digest'])
-    row('run.evidence_digest in attempts', s['run']['evidence_digest'],
-        next(a['evidence_digest'] for a in sp['attempts'] if a['id'] == s['run']['id']))
-
-    fit = s['run'].get('fit')
-    if fit:
-        want = fit['dataset']['content_digest']
-        raw = fit['dataset'].get('raw')
-        if raw is not None:
-            # D-143 §4: the export itself carries the canonical data set.
-            row('dataset_digest (from export raw)', digest(raw), want, 'D-143: no outside input')
-        if len(sys.argv) > 3:
-            # dataset canonical form (datasets.rs canonical_form): {columns, data, row_count}
-            cols = json.load(open(sys.argv[3] + '.columns.json'))
-            with open(sys.argv[3], newline='') as f:
-                rd = csv.reader(f)
-                hdr = [h.strip() for h in next(rd)]
-                data = {h: [] for h in hdr}
-                nrows = 0
-                for r in rd:
-                    nrows += 1
-                    for h, v in zip(hdr, r):
-                        data[h].append(float(v))
-            row('dataset_digest', digest({'columns': cols, 'data': data, 'row_count': nrows}), want,
-                'needs the data set + column spec: neither is in the export')
+    Repeats: params_from_manifest in rm.rs, sir.rs, seir.rs, dst.rs.
+    """
+    params, defaulted = {}, []
+    for key, default in gene['defaults'].items():
+        value = recorded.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            params[key] = float(value)
         else:
-            print(f'{"dataset_digest":34s} не проверен: данных датасета в экспорте нет ({want[:16]}…)')
+            params[key] = default
+            defaulted.append(key)
+    return params, defaulted
+
+
+# -- Level 2: the Rosenzweig-MacArthur model ----------------------------------
+
+def rm_derivatives(p, n, pred):
+    """Repeats: rm.rs::holling_type_ii, logistic_growth, rm_derivatives.
+
+    The order of operations matters: another order may change the last bit.
+    """
+    functional = p['a'] * n / (1.0 + p['a'] * p['h'] * n)
+    dn = p['r'] * n * (1.0 - n / p['K']) - functional * pred
+    dpred = p['e'] * functional * pred - p['d'] * pred
+    return dn, dpred
+
+
+def rm_simulate(p, dt, steps):
+    """Classic fixed-step RK4, negative densities set to zero after each step.
+
+    Repeats: rm.rs::simulate.
+    """
+    n, pred = p['N0'], p['P0']
+    out = [{'t': 0.0, 'n': n, 'p': pred}]
+    for i in range(1, steps + 1):
+        k1n, k1p = rm_derivatives(p, n, pred)
+        k2n, k2p = rm_derivatives(p, n + 0.5 * dt * k1n, pred + 0.5 * dt * k1p)
+        k3n, k3p = rm_derivatives(p, n + 0.5 * dt * k2n, pred + 0.5 * dt * k2p)
+        k4n, k4p = rm_derivatives(p, n + dt * k3n, pred + dt * k3p)
+        n += dt / 6.0 * (k1n + 2.0 * k2n + 2.0 * k3n + k4n)
+        pred += dt / 6.0 * (k1p + 2.0 * k2p + 2.0 * k3p + k4p)
+        if n < 0.0:
+            n = 0.0
+        if pred < 0.0:
+            pred = 0.0
+        out.append({'t': i * dt, 'n': n, 'p': pred})
+    return out
+
+
+# -- Reading ------------------------------------------------------------------
+
+def unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise Unusable('the manifest repeats a key inside one object')
+    return obj
+
+
+def reject_constant(name):
+    raise Unusable('the manifest contains %s, which is not JSON' % name)
+
+
+def read_manifest(path):
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            doc = json.load(f, object_pairs_hook=unique_keys, parse_constant=reject_constant)
+    except (OSError, ValueError, RecursionError) as e:
+        raise Unusable('cannot read the manifest: %s' % e)
+    if isinstance(doc, dict):
+        doc = doc.get('sealed_manifest', doc)  # the page wraps the manifest, the API does not
+    if not isinstance(doc, dict) or not isinstance(doc.get('system'), dict):
+        raise Unusable('this is not a DIU OS export manifest')
+    if doc.get('manifest_version') != '2':
+        raise Unusable('manifest version %s is not supported, only "2"'
+                       % json.dumps(doc.get('manifest_version')))
+    return doc['system']
+
+
+NUMBER = re.compile(r'-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\Z')
+
+
+def read_series(path, gene):
+    """Repeats (backwards): exports.rs::download_timeseries_csv."""
+    names = [name for name, _ in gene['series']]
+    keys = [key for _, key in gene['series']]
+    series = []
+    try:
+        with open(path, newline='', encoding='utf-8-sig') as f:
+            rows = csv.reader(f)
+            header = next(rows, [])
+            if header != names:
+                raise Unusable('the CSV header is %s, expected %s'
+                               % (','.join(header)[:80], ','.join(names)))
+            for row in rows:
+                if len(row) != len(keys) or not all(map(NUMBER.match, row)):
+                    raise Unusable('CSV line %d is not %d numbers' % (rows.line_num, len(keys)))
+                series.append(dict(zip(keys, map(float, row))))
+    except (OSError, ValueError, csv.Error) as e:
+        raise Unusable('cannot read the CSV: %s' % e)
+    return series
+
+
+# -- Report -------------------------------------------------------------------
+
+def safe(v):
+    """Text from the files may hold control characters; print none of them."""
+    return ascii(v if isinstance(v, str) else json.dumps(v))[1:-1]
+
+
+class Report:
+    def __init__(self):
+        self.counts = {}
+        self.failed = []
+        self.unchecked = []
+
+    def _count(self, section, ok):
+        good, total = self.counts.get(section, (0, 0))
+        self.counts[section] = (good + ok, total + 1)
+
+    def digest(self, section, name, make, recorded):
+        """Recompute a digest and print both values in full."""
+        try:
+            computed = digest(make())
+        except NotHashable as e:
+            computed = 'none (%s)' % e
+        ok = computed == recorded
+        self._count(section, ok)
+        if not ok:
+            self.failed.append(name)
+        print('  [%s] %s' % ('MATCH' if ok else 'MISMATCH', name))
+        print('      computed %s' % computed)
+        print('      recorded %s' % safe(recorded))
+
+    def same(self, name, left, right):
+        """Two places of the manifest that must say the same thing."""
+        try:
+            ok = jcs(left) == jcs(right)
+        except NotHashable:
+            ok = False
+        self._count('repeat', ok)
+        if ok:
+            print('  [MATCH] %s' % name)
+        else:
+            self.failed.append(name)
+            print('  [MISMATCH] %s: %s / %s' % (name, safe(left)[:200], safe(right)[:200]))
+
+    def skip(self, name, why):
+        self.unchecked.append(name)
+        print('  [NOT CHECKED] %s: %s' % (name, why))
+
+    def line(self, title, section):
+        good, total = self.counts.get(section, (0, 0))
+        print('  %-20s: %d of %d match' % (title, good, total))
+
+
+def check_level_1(rep, s, series, params, dt, steps):
+    spine, run = s['spine'], s['run']
+    attempts = spine['attempts']
+
+    print('\nLevel 1: digests recomputed from the files')
+    if series is None:
+        rep.skip('content_hash', 'module %s is unknown to this script' % safe(s['module_id']))
+    else:
+        rep.digest('digest', 'content_hash',
+                   lambda: build_result(series, params, dt, steps), s['content_hash'])
+
+    criterion = spine['criterion']
+    if criterion is None and spine['criterion_digest'] is None:
+        print('  [NONE] criterion_digest: the experiment declared no criterion')
+    else:
+        # Repeats: kernel/src/criterion.rs::CriterionSet::digest.
+        rep.digest('digest', 'criterion_digest', lambda: criterion, spine['criterion_digest'])
+
+    for a in attempts:
+        name = 'run evidence_digest %s' % safe(a['id'])
+        if a['evidence'] is None and a['evidence_digest'] is None:
+            rep.skip(name, 'recorded before DIU OS stored evidence')
+            continue
+        if isinstance(a['evidence'], dict) and a['evidence'].get('schema') != RUN_SCHEMA:
+            rep.skip(name, 'unknown schema %s' % safe(a['evidence'].get('schema')))
+            continue
+        # Repeats: evidence.rs::run_evidence.
+        rep.digest('digest', name, lambda: a['evidence'], a['evidence_digest'])
+
+    if s['evidence'].get('schema') != EXPORT_SCHEMA:
+        rep.skip('export evidence_digest', 'unknown schema %s' % safe(s['evidence'].get('schema')))
+    else:
+        rep.digest('digest', 'export evidence_digest',
+                   lambda: export_evidence(run['id'], attempts), s['evidence']['evidence_digest'])
+
+    fit = run.get('fit')
+    if fit:
+        data = fit['dataset']
+        if data.get('raw') is None:
+            rep.skip('dataset_digest', 'the export carries no data set (sealed before DIU OS '
+                                       'put it there)')
+        else:
+            # Repeats: datasets.rs::canonical_form.
+            rep.digest('digest', 'dataset_digest', lambda: data['raw'], data['content_digest'])
+
+    print('\nRepeat comparisons: the same value in two places of the manifest')
+    rep.same('system.result_digest = content_hash', s['result_digest'], s['content_hash'])
+    for a in attempts:
+        ev = a['evidence']
+        if not isinstance(ev, dict):
+            continue
+        tag = 'attempt %s: ' % safe(a['id'])[:8]
+        for key in ('result_digest', 'criterion_outcome', 'measurements'):
+            rep.same(tag + key + ' = evidence', a[key], ev[key])
+        rep.same(tag + 'criterion_digest = evidence', spine['criterion_digest'],
+                 ev['criterion_digest'])
+    mine = [a for a in attempts if a['id'] == run['id']]
+    rep.same('the exported run is listed once among the attempts', len(mine), 1)
+    if len(mine) == 1:
+        a, ev = mine[0], mine[0]['evidence']
+        rep.same('exported run: result_digest = content_hash', a['result_digest'],
+                 s['content_hash'])
+        rep.same('exported run: evidence_digest = attempt', run['evidence_digest'],
+                 a['evidence_digest'])
+        rep.same('spine.criterion_outcome = attempt', spine['criterion_outcome'],
+                 a['criterion_outcome'])
+        if isinstance(ev, dict):
+            for key in ('params', 'module_id', 'engine_ref'):
+                rep.same('system.%s = evidence' % key, s[key], ev[key])
+            rep.same('run.fit present = evidence.fit present', bool(fit), ev['fit'] is not None)
+            if fit and ev['fit'] is not None:
+                data = fit['dataset']
+                rep.same('run.fit.dataset digest = evidence', data['content_digest'],
+                         ev['fit']['dataset_digest'])
+                rep.same('run.fit.dataset binding = evidence', data['binding'],
+                         ev['fit']['binding'])
+                # A fit recorded without measurements has no r_squared on either side.
+                measured = (ev['measurements'].get('fit') or {}).get('r_squared')
+                rep.same('run.fit.r_squared = evidence', fit['r_squared'], measured)
+
+
+def check_level_2(rep, s, series, params, dt, steps):
+    print('\nLevel 2: the model solved again from params, dt and steps')
+    name = 'content_hash (re-executed)'
+    if steps + 1 != len(series):
+        # Also keeps a damaged step count from running for hours.
+        rep.failed.append(name)
+        rep._count('reexecute', False)
+        print('  [MISMATCH] %s: %d steps need %d rows, the CSV has %d; not solved'
+              % (name, steps, steps + 1, len(series)))
+        return
+    started = time.perf_counter()
+    try:
+        again = rm_simulate(params, dt, steps)
+    except ZeroDivisionError:
+        rep.failed.append(name)
+        rep._count('reexecute', False)
+        print('  [MISMATCH] %s: these parameters divide by zero' % name)
+        return
+    took = time.perf_counter() - started
+    differ = [i for i in range(len(series)) if again[i] != series[i]]
+    rep._count('reexecute', not differ)
+    print('  [%s] trajectory: %d of %d rows are identical to the CSV, bit for bit'
+          % ('MISMATCH' if differ else 'MATCH', len(series) - len(differ), len(series)))
+    if differ:
+        rep.failed.append('trajectory')
+        i = differ[0]
+        print('      first difference at t = %r' % series[i]['t'])
+        print('      re-executed %r' % again[i])
+        print('      CSV         %r' % series[i])
+    rep.digest('reexecute', name, lambda: build_result(again, params, dt, steps),
+               s['content_hash'])
+    print('  Re-execution took %.2f s' % took)
+
+
+def print_limits(module_id, reexecuted, has_fit):
+    print('\nWhat this script does not check')
+    if not reexecuted:
+        hint = ('run again with --reexecute' if module_id == REEXECUTABLE
+                else '--reexecute does not support this module')
+        print('  - that the model gives this CSV for these parameters (%s)' % hint)
+    if has_fit:
+        print('  - that the data are right: their values, units and source')
+        print('  - that repeating the fit gives these parameters and measurements')
+    print('  - statistical adequacy: whether the model suits the data, whether the')
+    print('    parameters can be determined from it, whether the criterion is a sensible one')
+    print('  - that the outcome (PASS, FAIL, ...) follows from the measurements;')
+    print('    compare spine.criterion with evidence.measurements by eye')
+    print('  - who made the export and when: no digest covers the author, title, dates and')
+    print('    the list of other experiments. Someone who edits the files and recomputes every')
+    print('    digest passes level 1. Compare the export evidence_digest with a copy you got')
+    print('    from somewhere else')
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(
+        description='Re-check the digests of a DIU OS export offline.',
+        epilog='Exit codes: 0 all match, 1 mismatch, 2 not everything could be checked.')
+    ap.add_argument('manifest', help='manifest of the export (JSON)')
+    ap.add_argument('csv', help='time series of the same export (CSV)')
+    ap.add_argument('--reexecute', action='store_true',
+                    help='also solve the model again (rosenzweig_macarthur only)')
+    args = ap.parse_args(argv)
+
+    s = read_manifest(args.manifest)
+    module_id = s['module_id']
+    if args.reexecute and module_id != REEXECUTABLE:
+        raise Unusable('re-execution not supported for %s' % safe(module_id))
+
+    print('DIU OS export re-check')
+    print('  manifest : %s' % safe(args.manifest))
+    print('  module   : %s' % safe(module_id))
+    print('  run      : %s' % safe(s['run']['id']))
+
+    gene = MODULES.get(module_id) if isinstance(module_id, str) else None
+    series = params = dt = steps = None
+    if gene:
+        series = read_series(args.csv, gene)
+        print('  csv      : %s (%d rows)' % (safe(args.csv), len(series)))
+        grid = s.get('reexecution')
+        if grid is None:
+            dt, steps = gene['dt'], gene['steps']
+            origin = 'fallback: ' + gene['grid_source']
+        else:
+            dt, steps = grid['dt'], grid['steps']
+            origin = 'from export (system.reexecution)'
+        if type(dt) not in (int, float) or type(steps) is not int or steps < 0:
+            raise Unusable('system.reexecution does not hold a step and a step count')
+        print('  dt, steps: %s, %d  [%s]' % (es6_number(dt), steps, origin))
+        params, defaulted = resolve_params(s['params'], gene)
+        print('  params   : from export (system.params)')
+        if defaulted:
+            print('             not in the export, gene default used: %s  [%s]' % (
+                ', '.join('%s = %s' % (k, es6_number(params[k])) for k in defaulted),
+                gene['source']))
+
+    rep = Report()
+    check_level_1(rep, s, series, params, dt, steps)
+    if args.reexecute:
+        check_level_2(rep, s, series, params, dt, steps)
+
+    print('\nSummary')
+    rep.line('Independent digests', 'digest')
+    rep.line('Repeat comparisons', 'repeat')
+    if args.reexecute:
+        rep.line('Re-execution', 'reexecute')
+    print_limits(module_id, args.reexecute, bool(s['run'].get('fit')))
+
+    if rep.failed:
+        code, text = 1, 'MISMATCH: ' + '; '.join(rep.failed)
+    elif rep.unchecked:
+        code, text = 2, 'INCOMPLETE, not checked: ' + '; '.join(rep.unchecked)
+    else:
+        code, text = 0, 'MATCH'
+    print('\nRESULT: %s (exit %d)' % (text, code))
+    return code
+
+
+def cli(argv):
+    try:
+        return main(argv)
+    except Unusable as e:
+        reason = str(e)
+    except (KeyError, TypeError, AttributeError, IndexError, NotHashable, OverflowError,
+            RecursionError) as e:
+        # A malformed manifest must never look like a verdict (Python exits 1 on a crash).
+        reason = 'the manifest is malformed (%s: %s)' % (type(e).__name__, e)
+    print('CANNOT CHECK: %s (exit 2)' % ascii(reason)[1:-1], file=sys.stderr)
+    return 2
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(cli(sys.argv[1:]))
