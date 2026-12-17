@@ -1,0 +1,280 @@
+{
+  "sealed_manifest": {
+    "context": {
+      "author": {
+        "display_name": "Test Author",
+        "orcid_id": null,
+        "organization": null
+      },
+      "description": null,
+      "project_id": "433d09f1-227a-473a-9d5c-60172d90bcdb",
+      "title": "Calibration of rosenzweig_macarthur against data set"
+    },
+    "epistemic_notice": "This export certifies computational integrity, not scientific validity (DIU OS D-107). Empirical results carry a plausibility ceiling — never truth.",
+    "manifest_version": "2",
+    "researcher_annotation": {
+      "notice": "Author's interpretation — recorded as-is, not verified by DIU OS",
+      "text": null
+    },
+    "system": {
+      "content_hash": "624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec",
+      "engine_ref": "diu_simulation_engine@8d49279",
+      "evidence": {
+        "attested_field": "evidence_digest",
+        "evidence_digest": "06f2165fd8ef55d3159f1816184284ed25247a7878573fa112840437aa14d96d",
+        "kernel_version": "0.5.0",
+        "outcome_verifiable": true,
+        "run_schema": "diu.evidence/1",
+        "schema": "diu.export-evidence/1"
+      },
+      "export_id": "3a0c98e9-1e79-4053-9233-360a75fb3a29",
+      "hash_scope": "rfc8785-sha256 over full run result (= module_runs.result_digest)",
+      "module_id": "rosenzweig_macarthur",
+      "module_version": "1.0.0",
+      "params": {
+        "K": 48.08931603069917,
+        "N0": 30,
+        "P0": 4,
+        "a": 9.928321483826926,
+        "d": 0.4296495169166181,
+        "e": 0.008860193565067138,
+        "h": 0.013013161666174018,
+        "r": 169.59999521230554
+      },
+      "reexecution": {
+        "dt": 0.01,
+        "steps": 50000
+      },
+      "result_digest": "624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec",
+      "run": {
+        "created_at": "2026-12-17T07:23:43.952969Z",
+        "epistemic_type": "hypothesis",
+        "evidence_digest": "96d4687923562aa9fa394f34ed5fd68da2ba4711bb2d02b5f1a9a3d43bcf5ba4",
+        "execution_class": "native",
+        "fit": {
+          "dataset": {
+            "binding": {
+              "independent": "year",
+              "observables": {
+                "n": "hares",
+                "p": "lynx"
+              }
+            },
+            "content_digest": "fb49355cff7f12bcf8b151d799b7abacf19cdbf51fa0f87943a86291c231c497",
+            "id": "a1a5bd6a-be06-49c9-9897-19f865d2f586",
+            "raw": {
+              "columns": [
+                {
+                  "name": "year",
+                  "role": "independent",
+                  "uncertainty": null,
+                  "unit": "years since 1900"
+                },
+                {
+                  "name": "hares",
+                  "role": "observed",
+                  "uncertainty": null,
+                  "unit": "thousands of pelts"
+                },
+                {
+                  "name": "lynx",
+                  "role": "observed",
+                  "uncertainty": null,
+                  "unit": "thousands of pelts"
+                }
+              ],
+              "data": {
+                "hares": [
+                  30,
+                  47.2,
+                  70.2,
+                  77.4,
+                  36.3,
+                  20.6,
+                  18.1,
+                  21.4,
+                  22,
+                  25.4,
+                  27.1,
+                  40.3,
+                  57,
+                  76.6,
+                  52.3,
+                  19.5,
+                  11.2,
+                  7.6,
+                  14.6,
+                  16.2,
+                  24.7
+                ],
+                "lynx": [
+                  4,
+                  6.1,
+                  9.8,
+                  35.2,
+                  59.4,
+                  41.7,
+                  19,
+                  13,
+                  8.3,
+                  9.1,
+                  7.4,
+                  8,
+                  12.3,
+                  19.5,
+                  45.7,
+                  51.1,
+                  29.7,
+                  15.8,
+                  9.7,
+                  10.1,
+                  8.6
+                ],
+                "year": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  15,
+                  16,
+                  17,
+                  18,
+                  19,
+                  20
+                ]
+              },
+              "row_count": 21
+            }
+          },
+          "r_squared": 0.19934053180213784,
+          "source_id": "a1a5bd6a-be06-49c9-9897-19f865d2f586"
+        },
+        "id": "929c47f6-36bd-4c2e-ba51-cfea74414f9d",
+        "outcome_verifiable": true,
+        "run_kind": "fitting",
+        "seed": null
+      },
+      "sealed_at": "2026-12-17T07:25:01Z",
+      "spine": {
+        "attempts": [
+          {
+            "criterion_outcome": "FAIL",
+            "dataset": {
+              "binding": {
+                "independent": "year",
+                "observables": {
+                  "n": "hares",
+                  "p": "lynx"
+                }
+              },
+              "content_digest": "fb49355cff7f12bcf8b151d799b7abacf19cdbf51fa0f87943a86291c231c497",
+              "id": "a1a5bd6a-be06-49c9-9897-19f865d2f586"
+            },
+            "evidence": {
+              "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+              "criterion_outcome": "FAIL",
+              "engine_ref": "diu_simulation_engine@8d49279",
+              "fit": {
+                "binding": {
+                  "independent": "year",
+                  "observables": {
+                    "n": "hares",
+                    "p": "lynx"
+                  }
+                },
+                "dataset_digest": "fb49355cff7f12bcf8b151d799b7abacf19cdbf51fa0f87943a86291c231c497",
+                "dataset_id": "a1a5bd6a-be06-49c9-9897-19f865d2f586",
+                "initial": {
+                  "K": 77.4,
+                  "a": 1,
+                  "d": 0.25,
+                  "e": 0.5,
+                  "h": 0.012919896640826873,
+                  "r": 1
+                }
+              },
+              "measurements": {
+                "fit": {
+                  "converged": 1,
+                  "gradient_norm": 62.1346543210025,
+                  "iterations": 272,
+                  "r_squared": 0.19934053180213784,
+                  "stalled": 0,
+                  "within_bounds": 1
+                }
+              },
+              "module_id": "rosenzweig_macarthur",
+              "params": {
+                "K": 48.08931603069917,
+                "N0": 30,
+                "P0": 4,
+                "a": 9.928321483826926,
+                "d": 0.4296495169166181,
+                "e": 0.008860193565067138,
+                "h": 0.013013161666174018,
+                "r": 169.59999521230554
+              },
+              "result_digest": "624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec",
+              "schema": "diu.evidence/1"
+            },
+            "evidence_digest": "96d4687923562aa9fa394f34ed5fd68da2ba4711bb2d02b5f1a9a3d43bcf5ba4",
+            "id": "929c47f6-36bd-4c2e-ba51-cfea74414f9d",
+            "measurements": {
+              "fit": {
+                "converged": 1,
+                "gradient_norm": 62.1346543210025,
+                "iterations": 272,
+                "r_squared": 0.19934053180213784,
+                "stalled": 0,
+                "within_bounds": 1
+              }
+            },
+            "outcome_verifiable": true,
+            "result_digest": "624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec"
+          }
+        ],
+        "criterion": {
+          "all": [
+            {
+              "metric": "fit.r_squared",
+              "op": "ge",
+              "threshold": 0.5
+            }
+          ]
+        },
+        "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+        "criterion_outcome": "FAIL",
+        "experiment_id": "0a3060f2-4316-4916-8ed4-c96debea63b2",
+        "file_drawer_scope": "project_module",
+        "hypothesis_experiments": [
+          {
+            "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+            "declared_at": "2026-12-17T07:23:43.952969Z",
+            "declared_by": "server",
+            "first_execution_at": "2026-12-17T07:23:43.952969Z",
+            "id": "0a3060f2-4316-4916-8ed4-c96debea63b2",
+            "kind": "calibration",
+            "outcomes": [
+              "FAIL"
+            ]
+          }
+        ],
+        "hypothesis_id": null,
+        "kind": "calibration",
+        "question_id": null
+      }
+    }
+  },
+  "attestation_record": null
+}

@@ -1,0 +1,101 @@
+{
+  "context": {
+    "author": {
+      "display_name": null,
+      "orcid_id": null,
+      "organization": null
+    },
+    "description": null,
+    "project_id": "4d1f94ad-67ff-45c0-a437-e4682c2a1cde",
+    "title": "SIR, beta = 0.35"
+  },
+  "epistemic_notice": "This export certifies computational integrity, not scientific validity (DIU OS D-107). Empirical results carry a plausibility ceiling — never truth.",
+  "manifest_version": "2",
+  "researcher_annotation": {
+    "notice": "Author's interpretation — recorded as-is, not verified by DIU OS",
+    "text": null
+  },
+  "system": {
+    "content_hash": "8045690b1f2a50faf3493467b3dbbc97021c7fa8419b5e65f755811a111d1ef3",
+    "engine_ref": "diu_simulation_engine@7175b8c",
+    "evidence": {
+      "attested_field": "evidence_digest",
+      "evidence_digest": "2e15803e5e0c8b9701dc6ad34dadd2765fa6958ec3a7946338fd4e29b4f17cdb",
+      "kernel_version": "0.5.0",
+      "outcome_verifiable": true,
+      "run_schema": "diu.evidence/1",
+      "schema": "diu.export-evidence/1"
+    },
+    "export_id": "8ebb8af4-6b2b-423f-95fc-0292cafc0bfc",
+    "hash_scope": "rfc8785-sha256 over full run result (= module_runs.result_digest)",
+    "module_id": "sir",
+    "module_version": "1.0.0",
+    "params": {
+      "beta": 0.35,
+      "gamma": 0.1
+    },
+    "reexecution": {
+      "dt": 0.01,
+      "steps": 16000
+    },
+    "result_digest": "8045690b1f2a50faf3493467b3dbbc97021c7fa8419b5e65f755811a111d1ef3",
+    "run": {
+      "created_at": "2026-12-17T11:20:47.238482Z",
+      "epistemic_type": "hypothesis",
+      "evidence_digest": "588a2899a6a0506d61ae89876f2bfdd89400dcd76192ddd98e1f8f4e33bd18ca",
+      "execution_class": "native",
+      "id": "7fc8d8a0-6fca-41de-9e52-5c2cfce87163",
+      "outcome_verifiable": true,
+      "run_kind": "exploration",
+      "seed": null
+    },
+    "sealed_at": "2026-12-17T11:20:47Z",
+    "spine": {
+      "attempts": [
+        {
+          "criterion_outcome": "NOT_APPLICABLE",
+          "evidence": {
+            "criterion_digest": null,
+            "criterion_outcome": "NOT_APPLICABLE",
+            "engine_ref": "diu_simulation_engine@7175b8c",
+            "fit": null,
+            "measurements": {},
+            "module_id": "sir",
+            "params": {
+              "beta": 0.35,
+              "gamma": 0.1
+            },
+            "result_digest": "8045690b1f2a50faf3493467b3dbbc97021c7fa8419b5e65f755811a111d1ef3",
+            "schema": "diu.evidence/1"
+          },
+          "evidence_digest": "588a2899a6a0506d61ae89876f2bfdd89400dcd76192ddd98e1f8f4e33bd18ca",
+          "id": "7fc8d8a0-6fca-41de-9e52-5c2cfce87163",
+          "measurements": {},
+          "outcome_verifiable": true,
+          "result_digest": "8045690b1f2a50faf3493467b3dbbc97021c7fa8419b5e65f755811a111d1ef3"
+        }
+      ],
+      "criterion": null,
+      "criterion_digest": null,
+      "criterion_outcome": "NOT_APPLICABLE",
+      "experiment_id": "da426a79-6ee8-48c1-b714-6901cf27e778",
+      "file_drawer_scope": "project_module",
+      "hypothesis_experiments": [
+        {
+          "criterion_digest": null,
+          "declared_at": "2026-12-17T11:20:47.238482Z",
+          "declared_by": "author",
+          "first_execution_at": "2026-12-17T11:20:47.238482Z",
+          "id": "da426a79-6ee8-48c1-b714-6901cf27e778",
+          "kind": "exploratory",
+          "outcomes": [
+            "NOT_APPLICABLE"
+          ]
+        }
+      ],
+      "hypothesis_id": null,
+      "kind": "exploratory",
+      "question_id": null
+    }
+  }
+}
