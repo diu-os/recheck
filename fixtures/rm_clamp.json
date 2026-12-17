@@ -1,0 +1,12 @@
+[
+  {
+    "what": "prey goes below zero and is set to zero",
+    "params": {"a": 400.0, "P0": 5.0},
+    "content_hash": "710c2c53eade51ffb59924ce4586fe8d9af9828f7545270b47687999cea6fea5"
+  },
+  {
+    "what": "predators go below zero and are set to zero",
+    "params": {"a": 100.0, "h": 0.0, "P0": 10.0},
+    "content_hash": "335e05ee14b596add5b6ca19e7e877624ec016de0ce0a656e8da4a102bca3d2f"
+  }
+]

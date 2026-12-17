@@ -216,6 +216,18 @@ class Recheck(unittest.TestCase):
         out = self.assert_result(run(m, c, '--reexecute'), 1, 'content_hash (re-executed)')
         self.assertIn('t = 0.01', out)
 
+    def test_negative_densities_are_set_to_zero(self):
+        # The exports above never need this rule. The Rust test checks the same hashes.
+        gene = recheck.MODULES['rosenzweig_macarthur']
+        with open(os.path.join(FIXTURES, 'rm_clamp.json'), encoding='utf-8') as f:
+            cases = json.load(f)
+        for case in cases:
+            with self.subTest(case['what']):
+                params, _ = recheck.resolve_params(case['params'], gene)
+                series = recheck.rm_simulate(params, gene['dt'], gene['steps'])
+                result = recheck.build_result(series, params, gene['dt'], gene['steps'])
+                self.assertEqual(recheck.digest(result), case['content_hash'])
+
     def test_reexecute_other_module(self):
         rc, out, err = run(*paths(SIR), '--reexecute')
         self.assertEqual(rc, 2, out + err)
@@ -256,6 +268,14 @@ class Recheck(unittest.TestCase):
         out = self.assert_result(run(m, c), 2)
         self.assertIn('content_hash', out.split('RESULT:')[1])
         self.assertNotIn('\x1b', out)
+
+    def test_module_table(self):
+        # fixtures/modules.json is checked against the genes by the Rust test.
+        with open(os.path.join(FIXTURES, 'modules.json'), encoding='utf-8') as f:
+            table = json.load(f)
+        mine = {m: {'series': [list(pair) for pair in g['series']], 'defaults': g['defaults'],
+                    'dt': g['dt'], 'steps': g['steps']} for m, g in recheck.MODULES.items()}
+        self.assertEqual(mine, table)
 
     # -- canonical form --------------------------------------------------------
 
