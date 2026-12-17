@@ -5,7 +5,9 @@ usage: python3 -I recheck.py MANIFEST.json TIMESERIES.csv [--reexecute]
 
 Level 1 (always): recompute every digest of the export from the files alone.
 Level 2 (--reexecute, module rosenzweig_macarthur only): solve the model again
-from the parameters in the export and compare the trajectory with the CSV.
+from the parameters in the export and compare the trajectory with the CSV; work
+out R-squared from that trajectory and the data, and the outcome (PASS, FAIL,
+...) from the criterion.
 
 Exit codes
   0  every digest was recomputed and matches
@@ -293,6 +295,70 @@ def fit_r_squared(series, params, dt, data, binding):
     return 1.0 - ss_res / ss_tot if ss_tot > 0.0 else 0.0
 
 
+# -- Level 2: the verdict -----------------------------------------------------
+
+COMPARE = {'lt': lambda x, bar: x < bar, 'le': lambda x, bar: x <= bar,
+           'gt': lambda x, bar: x > bar, 'ge': lambda x, bar: x >= bar}
+
+
+def lookup(root, path):
+    """The value at a dotted path through objects; None if absent or null."""
+    for key in path.split('.'):
+        root = root.get(key) if isinstance(root, dict) else None
+    return root
+
+
+def conditions(criterion):
+    """The conditions of a criterion; a kind this script does not know is refused."""
+    found = [] if criterion is None else criterion.get('all', [])
+    for c in found:
+        if (c['op'] != 'within' and c['op'] not in COMPARE) or number(c['threshold']) is None:
+            raise Unusable('the criterion has a condition this script does not know')
+    return found
+
+
+def condition_holds(c, measurements):
+    """True, False, 'absent', or 'unmeasurable' (there, but not a usable number).
+
+    Repeats: kernel/src/criterion.rs::Criterion::verdict.
+    """
+    raw = lookup(measurements, c['metric'])
+    if raw is None:
+        return 'absent'
+    value, bar = number(raw), number(c['threshold'])
+    if value is None or not math.isfinite(value):
+        return 'unmeasurable'
+    if c['op'] == 'within':
+        tolerance = number(c.get('tolerance'))
+        if tolerance is None or not 0.0 <= tolerance < math.inf:
+            return 'unmeasurable'
+        return abs(value - bar) <= tolerance
+    return COMPARE[c['op']](value, bar)
+
+
+def fit_is_measured(measurements):
+    """Repeats: kernel/src/criterion.rs::fit_no_measurement (here True = measured)."""
+    def get(key):
+        return number(lookup(measurements, 'fit.' + key))
+    r_squared = get('r_squared')
+    return (get('converged') == 1.0
+            and not (get('stalled') == 1.0 and get('gradient_norm') == 0.0)
+            and r_squared is not None and math.isfinite(r_squared)
+            and get('within_bounds') == 1.0)
+
+
+def expected_outcome(criterion, measurements, is_fit):
+    """Repeats: kernel/src/criterion.rs::evaluate_fit (a fit) and evaluate (other runs)."""
+    if is_fit and not fit_is_measured(measurements):
+        return 'INCONCLUSIVE'
+    found = [condition_holds(c, measurements) for c in conditions(criterion)]
+    if all(v == 'absent' for v in found):  # also when there are no conditions
+        return 'NOT_APPLICABLE'
+    if False in found:
+        return 'PARTIAL' if True in found else 'FAIL'
+    return 'PASS' if all(v is True for v in found) else 'INCONCLUSIVE'
+
+
 # -- Reading ------------------------------------------------------------------
 
 def unique_keys(pairs):
@@ -526,42 +592,70 @@ def check_level_2(rep, s, series, params, dt, steps):
     rep.digest('reexecute', name, lambda: build_result(again, params, dt, steps),
                s['content_hash'])
     print('  Re-execution took %.2f s' % took)
-    check_measurements(rep, s, again, params, dt)
+    check_verdict(rep, s, again, params, dt, steps)
 
 
-def check_measurements(rep, s, again, params, dt):
-    """The measurement of the exported run, from the new trajectory and the data."""
-    run = s['run']
-    for a in s['spine']['attempts']:
+def recompute_measurements(rep, s, ev, again, params, dt, steps):
+    """What the exported run measured, from the new trajectory. Prints the comparison."""
+    recorded = ev['measurements']
+    if ev['fit'] is None:
+        # Not a fit: the criterion reads the result itself. Repeats: evidence.rs::measurements_for.
+        result = build_result(again, params, dt, steps)
+        for c in conditions(s['spine']['criterion']):
+            rep.recomputed('measurement %s' % safe(c['metric']), lookup(result, c['metric']),
+                           lookup(recorded, c['metric']))
+        return result
+    data = (s['run'].get('fit') or {}).get('dataset') or {}
+    if data.get('raw') is None:
+        raise Unusable('the export carries no data set')
+    r_squared = fit_r_squared(again, params, dt, data['raw']['data'], data['binding'])
+    # Exact: the original stores the double unrounded (fit.rs::fit_measurements).
+    rep.recomputed('r_squared', r_squared, lookup(recorded, 'fit.r_squared'))
+    # The rest is the solver's report on itself; the fit is not repeated here.
+    return {'fit': dict(lookup(recorded, 'fit') or {}, r_squared=r_squared)}
+
+
+def check_verdict(rep, s, again, params, dt, steps):
+    spine = s['spine']
+    for a in spine['attempts']:
         ev = a['evidence']
-        if a['id'] != run['id'] or not isinstance(ev, dict) or ev['fit'] is None:
-            continue
+        if not isinstance(ev, dict) or ev.get('schema') != RUN_SCHEMA:
+            continue  # level 1 has named it as not checked
+        mine = a['id'] == s['run']['id']
+        name = 'outcome' if mine else 'outcome of attempt %s' % safe(a['id'])[:8]
+        what = 'r_squared and outcome' if mine and ev['fit'] is not None else name
         try:
-            if not run.get('fit') or run['fit']['dataset'].get('raw') is None:
-                raise Unusable('the export carries no data set')
-            data = run['fit']['dataset']
-            r_squared = fit_r_squared(again, params, dt, data['raw']['data'], data['binding'])
+            measured = ev['measurements']
+            if mine:
+                measured = recompute_measurements(rep, s, ev, again, params, dt, steps)
+            what = name
+            outcome = expected_outcome(spine['criterion'], measured, ev['fit'] is not None)
         except Unusable as e:
-            rep.skip('r_squared', str(e))
+            rep.skip(what, str(e))
             continue
-        # Exact: the original stores the double unrounded (fit.rs::fit_measurements).
-        rep.recomputed('r_squared', r_squared,
-                       (ev['measurements'].get('fit') or {}).get('r_squared'))
+        rep.recomputed(name, outcome, a['criterion_outcome'])
+        if mine:
+            rep.recomputed('outcome of the export', outcome, spine['criterion_outcome'])
 
 
-def print_limits(module_id, reexecuted, has_fit):
+def print_limits(module_id, reexecuted, has_fit, attempts):
     print('\nWhat this script does not check')
     if not reexecuted:
         hint = ('run again with --reexecute' if module_id == REEXECUTABLE
                 else '--reexecute does not support this module')
         print('  - that the model gives this CSV for these parameters (%s)' % hint)
+        print('  - that the measurements, and the outcome (PASS, FAIL, ...) drawn from them,')
+        print('    are right (same)')
     if has_fit:
         print('  - that the data are right: their values, units and source')
-        print('  - that repeating the fit gives these parameters and measurements')
+        print('  - that repeating the fit gives these parameters. What the solver reported about')
+        print('    itself (converged, stalled, gradient_norm, within_bounds, iterations) is taken')
+        print('    from the export')
+    if reexecuted and attempts > 1:
+        print('  - the measurements of the other attempts: their outcomes were worked out from')
+        print('    the recorded ones')
     print('  - statistical adequacy: whether the model suits the data, whether the')
     print('    parameters can be determined from it, whether the criterion is a sensible one')
-    print('  - that the outcome (PASS, FAIL, ...) follows from the measurements;')
-    print('    compare spine.criterion with evidence.measurements by eye')
     print('  - who made the export and when: no digest covers the author, title, dates and')
     print('    the list of other experiments. Someone who edits the files and recomputes every')
     print('    digest passes level 1. Compare the export evidence_digest with a copy you got')
@@ -620,7 +714,8 @@ def main(argv):
     rep.line('Repeat comparisons', 'repeat')
     if args.reexecute:
         rep.line('Re-execution', 'reexecute')
-    print_limits(module_id, args.reexecute, bool(s['run'].get('fit')))
+    print_limits(module_id, args.reexecute, bool(s['run'].get('fit')),
+                 len(s['spine']['attempts']))
 
     if rep.failed:
         code, text = 1, 'MISMATCH: ' + '; '.join(rep.failed)
@@ -637,8 +732,8 @@ def cli(argv):
         return main(argv)
     except Unusable as e:
         reason = str(e)
-    except (KeyError, TypeError, AttributeError, IndexError, NotHashable, OverflowError,
-            RecursionError) as e:
+    except (KeyError, TypeError, AttributeError, IndexError, ValueError, NotHashable,
+            ArithmeticError, RecursionError) as e:
         # A malformed manifest must never look like a verdict (Python exits 1 on a crash).
         reason = 'the manifest is malformed (%s: %s)' % (type(e).__name__, e)
     print('CANNOT CHECK: %s (exit 2)' % ascii(reason)[1:-1], file=sys.stderr)
