@@ -1,0 +1,231 @@
+# Re-check a DIU OS export
+
+`recheck.py` checks an export of DIU OS on your own computer. It needs no account, no network
+and no DIU OS code. You do not need Rust or access to the DIU OS repository.
+
+- One file, Python **3.8 or newer**, standard library only. Tested on 3.8 and 3.12.
+- **Level 1** recomputes every digest (SHA-256 fingerprint) in the export from the files.
+- **Level 2** solves the Rosenzweig-MacArthur model again and compares every number.
+
+## 1. What to ask the owner for
+
+The owner downloads both files from the export panel in DIU OS and sends them to you:
+
+1. the **manifest** (`..._manifest.json`): parameters, data set, criterion, digests;
+2. the **time series** (`....csv`): the trajectory the model gave.
+
+Ask for the export `evidence_digest` by another route as well (a paper, an e-mail, the owner's
+page). It lets you notice that both files were replaced together.
+
+## 2. Run it
+
+```
+python3 -I recheck.py MANIFEST.json TIMESERIES.csv
+python3 -I recheck.py MANIFEST.json TIMESERIES.csv --reexecute
+```
+
+The first line is level 1, the second is levels 1 and 2. On Windows write `py` for `python3`.
+Both take a few seconds. To try it on a real export, use the files that come with the script:
+
+```
+python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3a0c98e9/timeseries.csv --reexecute
+```
+
+## 3. Read the output
+
+| Line | Meaning |
+|---|---|
+| `[MATCH]` | the recomputed value equals the recorded one |
+| `[MISMATCH]` | it does not; both values are printed in full |
+| `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
+| `[NONE]` | the export has no such item, for example no criterion was declared |
+| `dt, steps ... [from export ...]` | the time step and step count come from the manifest |
+| `dt, steps ... [fallback: ...]` | an older export without them; the script used its own copy |
+| `not in the export, gene default used` | the run was sent without this parameter, so the model used its default |
+
+"Independent digests" are separate computations. "Repeat comparisons" only check that the
+manifest says the same thing in two places, so they are counted apart.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | every digest was recomputed and matches |
+| 1 | at least one value does not match; the last line names it |
+| 2 | nothing failed, but something could not be checked, or the files are unusable, or level 2 was asked for another model |
+
+## 4. What a match proves, and what it does not
+
+**Level 1 proves** that the files agree with each other: the CSV, the parameters, the criterion,
+the data set and the list of attempts are the ones the digests were computed from.
+
+**Level 2 proves** that the equations below, with the parameters in the export, give exactly
+this CSV. You do not have to trust the script either: sections 5 and 6 are enough to write your
+own.
+
+**Neither level proves**
+
+- that the data are right: their values, units and source;
+- that the model suits the data, that the parameters can be determined from it, or that the
+  criterion is a sensible one;
+- that repeating the fit gives the same parameters. The fitting itself is not repeated;
+- that the outcome follows from the measurements. You can see that by eye: compare
+  `system.spine.criterion` with `evidence.measurements`. In the example the criterion is
+  `fit.r_squared >= 0.5` and the measurement is 0.199, so the outcome is `FAIL`;
+- who made the export, and when. No digest covers the author, title, dates or the list of other
+  experiments. Someone who edits the files and recomputes every digest passes level 1. This is
+  why you ask for `evidence_digest` by another route.
+
+## 5. The model
+
+Rosenzweig-MacArthur predator and prey. N is prey, P is predators, t is time.
+
+```
+g     = a*N / (1 + a*h*N)             prey eaten per predator
+dN/dt = r*N*(1 - N/K) - g*P
+dP/dt = e*g*P - d*P
+```
+
+| Name | Meaning | Default |
+|---|---|---|
+| `r` | prey growth rate | 1 |
+| `K` | carrying capacity | 3 |
+| `a` | attack rate | 1 |
+| `h` | handling time | 0.5 |
+| `e` | conversion efficiency | 0.5 |
+| `d` | predator death rate | 0.25 |
+| `N0` | prey at t = 0 | 1 |
+| `P0` | predators at t = 0 | 1 |
+
+A default is used only when `system.params` does not contain the parameter.
+
+**Method.** Classic Runge-Kutta of order 4 with a fixed step, in 64-bit floating point.
+
+- Start: N = `N0`, P = `P0`, t = 0. This is the first row of the CSV.
+- Step `dt` = 0.01 and 50 000 steps, so t runs to 500 and the CSV has 50 001 rows. Both numbers
+  are in `system.reexecution`.
+- With f the right-hand side above and y = (N, P), one step is:
+
+```
+k1 = f(y)
+k2 = f(y + 0.5*dt*k1)
+k3 = f(y + 0.5*dt*k2)
+k4 = f(y + dt*k3)
+y  = y + dt/6 * (k1 + 2*k2 + 2*k3 + k4)
+```
+
+- **Zero rule.** After each full step, N below zero becomes 0, and P below zero becomes 0. The
+  values inside a step (k1 to k4) are not changed.
+- Time of row i is `i * dt`. It is not a running sum.
+
+**Order of operations.** A digest changes if the last bit of one number changes. To get the same
+bits, evaluate from left to right exactly as written:
+
+```
+g     = a * N / (1.0 + a * h * N)
+dN    = r * N * (1.0 - N / K) - g * P
+dP    = e * g * P - d * P
+stage : N + 0.5 * dt * k1        (0.5 * dt first, then times k1)
+step  : N + dt / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+```
+
+The model uses only + - * /, which IEEE 754 defines to the last bit, so the result should not
+depend on the computer. A compiler that merges a multiplication and an addition into one
+operation (FMA) can break this. Python does not do that.
+
+## 6. The digests
+
+A digest is computed in two steps:
+
+1. write the object as canonical JSON (JCS, RFC 8785) in UTF-8, with no newline at the end;
+2. take SHA-256 of these bytes and write it as 64 lowercase hex digits.
+
+Canonical JSON here means:
+
+- no spaces or line breaks; object members are sorted by name; lists keep their order;
+- numbers are printed as JavaScript prints them: the shortest digits that read back as the same
+  64-bit number. 30.0 is `30`, minus zero is `0`, 0.000001 is `0.000001`, 0.0000001 is `1e-7`,
+  10^21 is `1e+21`;
+- whole numbers without a decimal point that fit in 64 bits are printed digit for digit;
+- in strings only `"`, `\` and control characters below U+0020 are escaped;
+- infinity and "not a number" are not allowed.
+
+**One difference from RFC 8785.** DIU OS sorts members by the UTF-8 bytes of the name *together
+with its quotes*; the RFC sorts by the UTF-16 units of the bare name. The order differs only if
+one name continues another with a space or `!` (`hares` and `hares (thousands)`), if a name
+contains a character that must be escaped, or for rare characters outside the Unicode basic plane.
+In an export only the column names of a data set can be like that. `recheck.py` follows DIU OS;
+a standard JCS library may give another `dataset_digest` for such a data set.
+
+| Digest | Where it is recorded | The object that is hashed |
+|---|---|---|
+| `content_hash` (same as `result_digest`) | `system` | `{series, params, dt, steps}` |
+| `criterion_digest` | `system.spine` | `system.spine.criterion` as it stands |
+| run `evidence_digest` | each item of `system.spine.attempts` | the `evidence` object of that attempt |
+| export `evidence_digest` | `system.evidence` | `{schema, run_id, attempts}` |
+| `dataset_digest` | `system.run.fit.dataset.content_digest` | `system.run.fit.dataset.raw`: `{columns, data, row_count}` |
+
+In detail:
+
+- **`content_hash`**: `series` is the list of CSV rows as objects. The keys are lower case:
+  `{"t": ..., "n": ..., "p": ...}` for this model. `params` holds all eight parameters, defaults
+  included. `dt` and `steps` are the numbers from `system.reexecution`.
+- **run `evidence_digest`**: the object holds `schema` (`diu.evidence/1`), `module_id`,
+  `engine_ref`, `params`, `result_digest`, `criterion_digest`, `measurements`,
+  `criterion_outcome` and `fit` (data set digest, column binding and starting point, or null).
+- **export `evidence_digest`**: `schema` is `diu.export-evidence/1`, `run_id` is `system.run.id`,
+  and `attempts` is the list of `{run_id, result_digest, evidence_digest}` in the order of
+  `system.spine.attempts`. So no attempt of the experiment can be added or hidden.
+
+You can check one digest without the script. This is the criterion of the example export:
+
+```
+printf '%s' '{"all":[{"metric":"fit.r_squared","op":"ge","threshold":0.5}]}' | sha256sum
+a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f
+```
+
+## 7. `engine_ref` points to a closed repository
+
+`engine_ref` looks like `diu_simulation_engine@8d49279`. The part after `@` is a commit of the
+DIU OS repository, which is private, so a link to it gives you 404. It is only a label: two
+exports with the same label were computed by the same build.
+
+You do not need that code. Everything the numbers depend on is in sections 5 and 6, and level 2
+gets the same bits without it.
+
+## 8. Where each rule comes from
+
+For readers who do have the source. The first two files are also public, in
+[`diu-os/diu-kernel`](https://github.com/diu-os/diu-kernel) (there without the `kernel/` prefix).
+
+| In `recheck.py` | Function it follows |
+|---|---|
+| `digest`, `jcs` | `kernel/src/digest.rs` `canonical_digest` (library `serde_jcs` 0.1.0) |
+| the criterion as hashed | `kernel/src/criterion.rs` `CriterionSet::digest` |
+| `rm_derivatives` | `apps/api-gateway/src/routes/rm.rs` `holling_type_ii`, `logistic_growth`, `rm_derivatives` |
+| `rm_simulate` | `rm.rs` `simulate` (RK4 and the zero rule) |
+| `build_result` | `build_result` in `rm.rs`, `sir.rs`, `seir.rs`, `dst.rs` |
+| `resolve_params` | `params_from_manifest` in the same four files |
+| step and step count | `RM_DT`, `RM_STEPS` in `rm.rs`, and the same in the others |
+| run evidence | `evidence.rs` `run_evidence` |
+| `export_evidence` | `evidence.rs` `export_evidence`, `export_attempt` |
+| the data set as hashed | `datasets.rs` `canonical_form` |
+| `read_series` | `exports.rs` `download_timeseries_csv` |
+
+## 9. Which exports are supported
+
+| Module | Level 1 | Level 2 |
+|---|---|---|
+| `rosenzweig_macarthur` | yes | yes |
+| `sir`, `seir_latent`, `burton_dst` | yes | no (exit 2) |
+| others | all digests except `content_hash` (exit 2) | no (exit 2) |
+
+Manifest version 2 only. Exports of a fit sealed before mid-December 2026 do not contain the data
+set, so `dataset_digest` cannot be checked and the exit code is 2.
+
+## 10. Files
+
+- `recheck.py`: the script. It is all you need.
+- `fixtures/rm_prod_3a0c98e9`: a real export from diu-os.com, a fit to the Hudson Bay hare and
+  lynx data. The author's name was replaced with "Test Author"; no digest covers it.
+- `fixtures/rm_hudson_bay_local`, `fixtures/sir_local`: exports from a test server.
+- `fixtures/*.json`: small test vectors.
+- `test_recheck.py`: the tests. Run `python3 -I test_recheck.py -v`.
