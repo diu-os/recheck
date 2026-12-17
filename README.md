@@ -152,7 +152,7 @@ Canonical JSON here means:
 with its quotes*; the RFC sorts by the UTF-16 units of the bare name. The order differs only if
 one name continues another with a space or `!` (`hares` and `hares (thousands)`), if a name
 contains a character that must be escaped, or for rare characters outside the Unicode basic plane.
-In an export only the column names of a data set can be like that. `recheck.py` follows DIU OS;
+In practice only the column names of a data set are like that. `recheck.py` follows DIU OS;
 a standard JCS library may give another `dataset_digest` for such a data set.
 
 | Digest | Where it is recorded | The object that is hashed |
