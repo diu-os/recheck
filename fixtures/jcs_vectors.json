@@ -26,6 +26,6 @@
   {"value": [null, true, false, [], {}, ""], "jcs": "[null,true,false,[],{},\"\"]"},
   {"value": "quote \" backslash \\ slash / tab \t newline \n \b\f\r \u0001 \u001f \u007f \u2028 é π 😀", "jcs": "\"quote \\\" backslash \\\\ slash / tab \\t newline \\n \\b\\f\\r \\u0001 \\u001f \u007f \u2028 é π 😀\""},
   {"value": {"b": 1, "a": 2, "B": 3, "é": 4, "10": 5, "9": 6}, "jcs": "{\"10\":5,\"9\":6,\"B\":3,\"a\":2,\"b\":1,\"é\":4}"},
-  {"value": {"hares": 1, "hares (thousands)": 2, "hares!": 3, "hares_2": 4}, "jcs": "{\"hares (thousands)\":2,\"hares!\":3,\"hares\":1,\"hares_2\":4}"},
-  {"value": {"דּ": 1, "😀": 2}, "jcs": "{\"דּ\":1,\"😀\":2}"}
+  {"value": {"hares": 1, "hares (thousands)": 2, "hares!": 3, "hares_2": 4}, "jcs": "{\"hares\":1,\"hares (thousands)\":2,\"hares!\":3,\"hares_2\":4}"},
+  {"value": {"\ufb33": 1, "\ud83d\ude00": 2}, "jcs": "{\"\ud83d\ude00\":2,\"\ufb33\":1}"}
 ]

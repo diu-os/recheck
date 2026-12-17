@@ -128,7 +128,7 @@ def jcs_string(s):
 
 
 def jcs(v):
-    """Canonical JSON text. Repeats: the serde_jcs call in kernel/src/digest.rs."""
+    """Canonical JSON text. Repeats: kernel/src/digest.rs::canonical_json."""
     if v is None:
         return 'null'
     if v is True:
@@ -141,11 +141,9 @@ def jcs(v):
         return jcs_string(v)
     if isinstance(v, list):
         return '[' + ','.join(map(jcs, v)) + ']'
-    # Members are sorted by the key as written, quotes included (serde_jcs 0.1.0,
-    # end_object). RFC 8785 sorts by the UTF-16 units of the bare key; the orders
-    # differ only for unusual names, README.md says which.
-    members = {jcs_string(k): x for k, x in v.items()}
-    return '{' + ','.join(k + ':' + jcs(members[k]) for k in sorted(members)) + '}'
+    # RFC 8785: members are sorted by the UTF-16 units of the bare name.
+    names = sorted(v, key=lambda k: k.encode('utf-16-be', 'surrogatepass'))
+    return '{' + ','.join(jcs_string(k) + ':' + jcs(v[k]) for k in names) + '}'
 
 
 def digest(v):

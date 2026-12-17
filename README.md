@@ -223,12 +223,7 @@ Canonical JSON here means:
 - in strings only `"`, `\` and control characters below U+0020 are escaped;
 - infinity and "not a number" are not allowed.
 
-**One difference from RFC 8785.** DIU OS sorts members by the UTF-8 bytes of the name *together
-with its quotes*; the RFC sorts by the UTF-16 units of the bare name. The order differs only if
-one name continues another with a space or `!` (`hares` and `hares (thousands)`), if a name
-contains a character that must be escaped, or for rare characters outside the Unicode basic plane.
-In practice only the column names of a data set are like that. `recheck.py` follows DIU OS;
-a standard JCS library may give another `dataset_digest` for such a data set.
+"Sorted by name" means by the UTF-16 units of the name without its quotes, as the RFC says.
 
 | Digest | Where it is recorded | The object that is hashed |
 |---|---|---|
