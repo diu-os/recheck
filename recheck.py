@@ -219,6 +219,80 @@ def rm_simulate(p, dt, steps):
     return out
 
 
+# -- Level 2: the measurement -------------------------------------------------
+
+# A data set may reach beyond the horizon of the export; the model is then solved
+# further, up to this many steps (years 1900-2000 at dt = 0.01 need 200000).
+MAX_FIT_STEPS = 1000000
+
+
+def number(v):
+    """A JSON number as a double, anything else as None (true is not a number)."""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def column(data, name):
+    values = data.get(name)
+    if not isinstance(values, list) or None in map(number, values):
+        raise Unusable('the data set has no numeric column %s' % safe(name))
+    return [number(v) for v in values]
+
+
+def interpolate(series, key, dt, t):
+    """The model between two grid points, on a straight line; outside the grid, its end.
+
+    Repeats: fit.rs::interpolate_grid.
+    """
+    last = len(series) - 1
+    if t <= 0.0:
+        return series[0][key]
+    if t >= last * dt:
+        return series[last][key]
+    x = t / dt
+    i = math.floor(x)
+    return series[i][key] + (series[i + 1][key] - series[i][key]) * (x - i)
+
+
+def fit_r_squared(series, params, dt, data, binding):
+    """One R-squared over all observed values, prey and predators together.
+
+    Repeats: fit.rs::bind_data, run_solver (the horizon) and the R-squared part of
+    fitting/mod.rs::fit. Plain loops on purpose: since Python 3.12 sum() corrects
+    rounding errors, which the original does not do.
+    """
+    if not isinstance(data, dict) or not isinstance(binding, dict):
+        raise Unusable('the export does not say which data columns were fitted')
+    times = column(data, binding['independent'])
+    keys = ('n', 'p')
+    observed = [column(data, binding['observables'][key]) for key in keys]
+    if any(len(values) != len(times) for values in observed):
+        raise Unusable('the data columns differ in length')
+    if not dt > 0 or not all(map(math.isfinite, times)):
+        raise Unusable('the time step or the data times are not usable')
+
+    need = max(math.ceil(max([0.0] + times) / dt), 1)
+    if need > MAX_FIT_STEPS:
+        raise Unusable('the data times need %d steps, the limit is %d' % (need, MAX_FIT_STEPS))
+    if need >= len(series):
+        series = rm_simulate(params, dt, need)
+    series = series[:need + 1]
+
+    total, count = 0.0, 0
+    for row in range(len(times)):
+        for values in observed:
+            total += values[row]
+            count += 1
+    mean = total / count if count else 0.0
+    ss_tot = ss_res = 0.0
+    for row, t in enumerate(times):
+        for key, values in zip(keys, observed):
+            off_mean = values[row] - mean
+            ss_tot += off_mean * off_mean
+            residual = interpolate(series, key, dt, t) - values[row]
+            ss_res += residual * residual
+    return 1.0 - ss_res / ss_tot if ss_tot > 0.0 else 0.0
+
+
 # -- Reading ------------------------------------------------------------------
 
 def unique_keys(pairs):
@@ -315,6 +389,20 @@ class Report:
         else:
             self.failed.append(name)
             print('  [MISMATCH] %s: %s / %s' % (name, safe(left)[:200], safe(right)[:200]))
+
+    def recomputed(self, name, computed, recorded):
+        """A value worked out again from the files, next to the one the export states."""
+        try:
+            ok = jcs(computed) == jcs(recorded)
+        except NotHashable:
+            ok = False
+        self._count('reexecute', ok)
+        if ok:
+            print('  [MATCH] %s recomputed %s = recorded' % (name, safe(computed)[:200]))
+        else:
+            self.failed.append(name + ' (recomputed)')
+            print('  [MISMATCH] %s recomputed %s, recorded %s'
+                  % (name, safe(computed)[:200], safe(recorded)[:200]))
 
     def skip(self, name, why):
         self.unchecked.append(name)
@@ -438,6 +526,27 @@ def check_level_2(rep, s, series, params, dt, steps):
     rep.digest('reexecute', name, lambda: build_result(again, params, dt, steps),
                s['content_hash'])
     print('  Re-execution took %.2f s' % took)
+    check_measurements(rep, s, again, params, dt)
+
+
+def check_measurements(rep, s, again, params, dt):
+    """The measurement of the exported run, from the new trajectory and the data."""
+    run = s['run']
+    for a in s['spine']['attempts']:
+        ev = a['evidence']
+        if a['id'] != run['id'] or not isinstance(ev, dict) or ev['fit'] is None:
+            continue
+        try:
+            if not run.get('fit') or run['fit']['dataset'].get('raw') is None:
+                raise Unusable('the export carries no data set')
+            data = run['fit']['dataset']
+            r_squared = fit_r_squared(again, params, dt, data['raw']['data'], data['binding'])
+        except Unusable as e:
+            rep.skip('r_squared', str(e))
+            continue
+        # Exact: the original stores the double unrounded (fit.rs::fit_measurements).
+        rep.recomputed('r_squared', r_squared,
+                       (ev['measurements'].get('fit') or {}).get('r_squared'))
 
 
 def print_limits(module_id, reexecuted, has_fit):
