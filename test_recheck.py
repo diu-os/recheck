@@ -451,6 +451,14 @@ class Recheck(unittest.TestCase):
         for v in vectors:
             self.assertEqual(recheck.jcs(v['value']), v['jcs'])
 
+    def test_dataset_whose_column_name_continues_another(self):
+        # D-144. The Rust test builds the same digest from the CSV with the kernel.
+        with open(os.path.join(FIXTURES, 'dataset_key_order.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        data = recheck.jcs(d['raw']['data'])
+        self.assertLess(data.index('"hares":'), data.index('"hares (thousands)":'))
+        self.assertEqual(recheck.digest(d['raw']), d['content_digest'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -215,15 +215,15 @@ A digest is computed in two steps:
 
 Canonical JSON here means:
 
-- no spaces or line breaks; object members are sorted by name; lists keep their order;
+- no spaces or line breaks; object members are sorted by the UTF-16 units of their names; lists
+  keep their order;
 - numbers are printed as JavaScript prints them: the shortest digits that read back as the same
   64-bit number. 30.0 is `30`, minus zero is `0`, 0.000001 is `0.000001`, 0.0000001 is `1e-7`,
   10^21 is `1e+21`;
-- whole numbers without a decimal point that fit in 64 bits are printed digit for digit;
+- whole numbers without a decimal point that fit in 64 bits are printed digit for digit. Beyond
+  2^53 this differs from the RFC, which rounds them to a 64-bit floating-point number;
 - in strings only `"`, `\` and control characters below U+0020 are escaped;
 - infinity and "not a number" are not allowed.
-
-"Sorted by name" means by the UTF-16 units of the name without its quotes, as the RFC says.
 
 | Digest | Where it is recorded | The object that is hashed |
 |---|---|---|

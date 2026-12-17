@@ -1,0 +1,61 @@
+{
+ "csv": "year,hares,hares (thousands)\n1900,30000,30\n1901,47200,47.2\n1902,70200,70.2\n",
+ "declared": [
+  {
+   "name": "year",
+   "role": "independent",
+   "unit": "year"
+  },
+  {
+   "name": "hares",
+   "role": "observed",
+   "unit": "pelts"
+  },
+  {
+   "name": "hares (thousands)",
+   "role": "observed",
+   "unit": "thousands of pelts"
+  }
+ ],
+ "raw": {
+  "columns": [
+   {
+    "name": "year",
+    "role": "independent",
+    "unit": "year",
+    "uncertainty": null
+   },
+   {
+    "name": "hares",
+    "role": "observed",
+    "unit": "pelts",
+    "uncertainty": null
+   },
+   {
+    "name": "hares (thousands)",
+    "role": "observed",
+    "unit": "thousands of pelts",
+    "uncertainty": null
+   }
+  ],
+  "data": {
+   "year": [
+    1900.0,
+    1901.0,
+    1902.0
+   ],
+   "hares": [
+    30000.0,
+    47200.0,
+    70200.0
+   ],
+   "hares (thousands)": [
+    30.0,
+    47.2,
+    70.2
+   ]
+  },
+  "row_count": 3
+ },
+ "content_digest": "05a45e72b8014d5c844f195f6be4bdaec7058fda8ca18fda351f6a07d0ee9f10"
+}
