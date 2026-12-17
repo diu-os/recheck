@@ -41,6 +41,8 @@ python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3
 | `r_squared recomputed ... = recorded` | level 2: R-squared from the new trajectory and the data (section 6) |
 | `outcome recomputed ... = recorded` | level 2: the verdict from the criterion and that R-squared (section 6) |
 | `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
+| `criterion bar ... = diu-kernel ...` | where the bar was published; compare the date and the value yourself (section 4) |
+| `criterion bar: not checked: ...` | the export does not say where the bar was published; the reason follows |
 | `[NONE]` | the export has no such item, for example no criterion was declared |
 | `dt, steps ... [from export ...]` | the time step and step count come from the manifest |
 | `dt, steps ... [fallback: ...]` | an older export without them; the script used its own copy |
@@ -66,6 +68,20 @@ the data set and the list of attempts are the ones the digests were computed fro
 - this trajectory and the data set in the export give exactly the recorded R-squared;
 - the criterion in the export, applied to it, gives the recorded outcome. In the example the
   criterion is `fit.r_squared >= 0.5` and R-squared is 0.199, so the outcome is `FAIL`.
+
+**Was the bar set before the run?** No digest can show this: the times in the export are the
+clock of the DIU OS server. For a bar the server sets itself there is an outside witness. The bar
+comes from diu-kernel X.Y.Z, published on crates.io before this run. crates.io dates every version
+and does not let anyone replace one. The script has no network, so it prints what to compare:
+
+1. the publication date of that version on crates.io with `run.created_at`;
+2. the constant in that version (on docs.rs) with the bar in the export.
+
+What is left to trust is `run.created_at` itself. For older exports, the example included, the bar
+was set in the server code before this run (not provable from the export). A bar declared by the
+author of the experiment has no such witness yet.
+
+These lines never change the result or the exit code.
 
 You do not have to trust the script either: sections 5 to 7 are enough to write your own.
 
@@ -295,7 +311,8 @@ For readers who do have the source. The first two files are also public, in
 | `sir`, `seir_latent`, `burton_dst` | yes | no (exit 2) |
 | others | all digests except `content_hash` (exit 2) | no (exit 2) |
 
-Manifest version 2 only. Exports of a fit sealed before mid-December 2026 do not contain the data
+Manifest versions 2 and 3. Version 3 (since D-145) adds who declared the bar and where it was
+published; every digest is computed as in version 2. Exports of a fit sealed before mid-December 2026 do not contain the data
 set, so `dataset_digest` (and, at level 2, R-squared and the outcome) cannot be checked and the
 exit code is 2. The same happens if the data times need more than 1 000 000 steps.
 

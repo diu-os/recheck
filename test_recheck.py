@@ -124,6 +124,50 @@ class Recheck(unittest.TestCase):
         out = self.assert_result(run(m, c), 0)
         self.assertIn('[fallback: RM_DT, RM_STEPS in apps/api-gateway/src/routes/rm.rs]', out)
 
+    # -- where the bar comes from (D-145) ------------------------------------
+
+    def with_source(self, declared_by, source):
+        """The production export as DIU OS writes it since manifest version 3."""
+        manifest, csv = paths(PROD)
+        with open(manifest, encoding='utf-8') as f:
+            doc = json.load(f)
+        sealed = doc.get('sealed_manifest', doc)
+        sealed['manifest_version'] = '3'
+        sealed['system']['spine'].update(declared_by=declared_by, criterion_source=source)
+        manifest = os.path.join(self.tmp, 'v3.json')
+        with open(manifest, 'w', encoding='utf-8') as f:
+            json.dump(doc, f)
+        return manifest, csv
+
+    def test_published_bar_is_named_for_a_check_by_hand(self):
+        source = {'crate': 'diu-kernel', 'version': '0.5.1', 'constant': 'bars::R2_ACCEPTANCE'}
+        out = self.assert_result(run(*self.with_source('server', source)), 0)
+        self.assertIn('criterion bar 0.5 = diu-kernel 0.5.1 bars::R2_ACCEPTANCE; '
+                      'check the publication date on crates.io', out)
+        self.assertIn('https://crates.io/crates/diu-kernel/0.5.1', out)
+        self.assertIn('2026-12-17T07:23:43.952969Z', out)  # run.created_at, to compare with
+        # The script has no network: it must not call this a match.
+        self.assertIn('Independent digests : 5 of 5 match', out)
+        self.assertNotRegex(out, r'\[MATCH\].*criterion bar')
+
+    def test_bar_without_a_source_is_said_so(self):
+        old = self.assert_result(run(*paths(PROD)), 0)
+        self.assertIn('criterion bar: not checked: export predates PREREG-1b', old)
+        self.assertIn('set in the server code before this run (not provable from the export)', old)
+        # Exported after PREREG-1b, but run before it.
+        late = self.assert_result(run(*self.with_source('server', None)), 0)
+        self.assertIn('criterion bar: not checked: run predates PREREG-1b', late)
+        author = self.assert_result(run(*self.with_source('author', None)), 0)
+        self.assertIn('criterion bar: not checked: declared by the author', author)
+        self.assertNotIn('set in the server code', author)
+        none = self.assert_result(run(*paths(SIR)), 0)
+        self.assertNotIn('criterion bar', none)
+
+    def test_a_malformed_source_is_not_a_verdict(self):
+        for source in ('0.5.1', {'crate': 'diu-kernel'}, {'crate': 1, 'version': [], 'constant': {}}):
+            with self.subTest(source):
+                self.assert_result(run(*self.with_source('server', source)), 2)
+
     # -- damaged copies, level 1 ---------------------------------------------
 
     def test_csv_number(self):

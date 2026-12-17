@@ -380,8 +380,8 @@ def read_manifest(path):
         doc = doc.get('sealed_manifest', doc)  # the page wraps the manifest, the API does not
     if not isinstance(doc, dict) or not isinstance(doc.get('system'), dict):
         raise Unusable('this is not a DIU OS export manifest')
-    if doc.get('manifest_version') != '2':
-        raise Unusable('manifest version %s is not supported, only "2"'
+    if doc.get('manifest_version') not in ('2', '3'):
+        raise Unusable('manifest version %s is not supported, only "2" and "3"'
                        % json.dumps(doc.get('manifest_version')))
     return doc['system']
 
@@ -558,6 +558,43 @@ def check_level_1(rep, s, series, params, dt, steps):
                 rep.same('run.fit.r_squared = evidence', fit['r_squared'], measured)
 
 
+def print_bar_source(s):
+    """Where the bar was published, for a check by hand: the script has no network.
+
+    Neither a match nor a mismatch, so it does not change the result.
+    """
+    spine = s['spine']
+    if not spine['criterion']:
+        return
+    print('\nThe bar: was it set before the run?')
+    if 'criterion_source' in spine:
+        source, declared_by = spine['criterion_source'], spine['declared_by']
+        gap = 'run predates PREREG-1b'
+    else:
+        # Manifest version 2. The list of experiments may still say who declared it.
+        source, gap = None, 'export predates PREREG-1b'
+        declared_by = next((e.get('declared_by') for e in spine.get('hypothesis_experiments') or []
+                            if e.get('id') == spine['experiment_id']), None)
+    if source is not None:
+        where = [source[k] for k in ('crate', 'version', 'constant')]
+        if not all(isinstance(v, str) for v in where):
+            raise Unusable('system.spine.criterion_source is malformed')
+        crate, version, constant = map(safe, where)
+        bars = ', '.join(es6_number(c['threshold']) for c in conditions(spine['criterion']))
+        print('  criterion bar %s = %s %s %s; check the publication date on crates.io'
+              % (bars, crate, version, constant))
+        print('  Two things to compare yourself; this script has no network:')
+        print('    1. https://crates.io/crates/%s/%s was published before the run,' % (crate, version))
+        print('       %s (the clock of the DIU OS server)' % safe(s['run']['created_at']))
+        print('    2. %s in https://docs.rs/%s/%s is %s' % (constant, crate, version, bars))
+    elif declared_by == 'author':
+        print('  criterion bar: not checked: declared by the author; only the DIU OS server says when')
+    else:
+        print('  criterion bar: not checked: %s' % gap)
+        if declared_by == 'server':
+            print('  set in the server code before this run (not provable from the export)')
+
+
 def check_level_2(rep, s, series, params, dt, steps):
     print('\nLevel 2: the model solved again from params, dt and steps')
     name = 'content_hash (re-executed)'
@@ -706,6 +743,7 @@ def main(argv):
     check_level_1(rep, s, series, params, dt, steps)
     if args.reexecute:
         check_level_2(rep, s, series, params, dt, steps)
+    print_bar_source(s)
 
     print('\nSummary')
     rep.line('Independent digests', 'digest')
