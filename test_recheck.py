@@ -45,6 +45,20 @@ def reseal(s):
         recheck.export_evidence(s['run']['id'], s['spine']['attempts']))
 
 
+def forge_r_squared(s, value):
+    """The same false R-squared everywhere the manifest states it."""
+    attempt = s['spine']['attempts'][0]
+    for holder in (attempt, attempt['evidence']):
+        holder['measurements']['fit']['r_squared'] = value
+    s['run']['fit']['r_squared'] = value
+
+
+def forge_outcome(s, value):
+    attempt = s['spine']['attempts'][0]
+    for holder in (s['spine'], attempt, attempt['evidence']):
+        holder['criterion_outcome'] = value
+
+
 class Recheck(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -215,6 +229,156 @@ class Recheck(unittest.TestCase):
         self.assert_result(run(m, c), 0)
         out = self.assert_result(run(m, c, '--reexecute'), 1, 'content_hash (re-executed)')
         self.assertIn('t = 0.01', out)
+
+    # -- level 2: the measurement and the verdict -------------------------------
+
+    def forged(self, *edits):
+        """Level 1 accepts the copy: every digest was recomputed. Returns level 2."""
+        def edit(s):
+            for e in edits:
+                e(s)
+            reseal(s)
+        m, c = self.damaged(PROD, edit)
+        self.assert_result(run(m, c), 0)
+        return run(m, c, '--reexecute')
+
+    def result_line(self, got):
+        return [l for l in got[1].splitlines() if l.startswith('RESULT:')][0]
+
+    def test_measurement_and_outcome_are_recomputed(self):
+        for fixture, r2 in ((PROD, '0.19934053180213784'), (HUDSON, '0.044316766611924185')):
+            with self.subTest(fixture):
+                out = self.assert_result(run(*paths(fixture), '--reexecute'), 0)
+                self.assertIn('[MATCH] r_squared recomputed %s = recorded' % r2, out)
+                self.assertIn('[MATCH] outcome recomputed FAIL = recorded', out)
+                self.assertIn('[MATCH] outcome of the export recomputed FAIL = recorded', out)
+                self.assertNotIn('drawn from them', out)
+        out = self.assert_result(run(*paths(PROD)), 0)
+        self.assertNotIn('r_squared recomputed', out)
+        self.assertIn('outcome', out.split('What this script does not check')[1])
+
+    def test_forged_r_squared(self):
+        got = self.forged(lambda s: forge_r_squared(s, 0.6))
+        out = self.assert_result(got, 1, 'r_squared (recomputed)')
+        self.assertIn('[MISMATCH] r_squared recomputed 0.19934053180213784, recorded 0.6', out)
+        self.assertNotIn('outcome', self.result_line(got))
+
+    def test_r_squared_one_bit_off(self):
+        got = self.forged(lambda s: forge_r_squared(s, 0.1993405318021379))
+        self.assert_result(got, 1, 'r_squared (recomputed)')
+
+    def test_forged_outcome(self):
+        got = self.forged(lambda s: forge_outcome(s, 'PASS'))
+        out = self.assert_result(got, 1, 'outcome (recomputed)')
+        self.assertIn('[MISMATCH] outcome recomputed FAIL, recorded PASS', out)
+        self.assertNotIn('r_squared', self.result_line(got))
+
+    def test_forged_r_squared_and_outcome(self):
+        # The outcome follows from the forged number; it must be judged by the real one.
+        got = self.forged(lambda s: forge_r_squared(s, 0.6), lambda s: forge_outcome(s, 'PASS'))
+        self.assert_result(got, 1, 'r_squared (recomputed)', 'outcome (recomputed)')
+
+    def test_forged_data(self):
+        def edit(s):
+            data = s['run']['fit']['dataset']
+            data['raw']['data']['hares'][3] = 70
+            new = recheck.digest(data['raw'])
+            attempt = s['spine']['attempts'][0]
+            data['content_digest'] = new
+            attempt['dataset']['content_digest'] = new
+            attempt['evidence']['fit']['dataset_digest'] = new
+        self.assert_result(self.forged(edit), 1, 'r_squared (recomputed)')
+
+    def test_forged_outcome_of_another_attempt(self):
+        def edit(s):
+            other = json.loads(json.dumps(s['spine']['attempts'][0]))
+            other['id'] = 'aaaaaaaa-0000-0000-0000-000000000000'
+            other['criterion_outcome'] = other['evidence']['criterion_outcome'] = 'PASS'
+            other['evidence_digest'] = recheck.digest(other['evidence'])
+            s['spine']['attempts'].append(other)
+        self.assert_result(self.forged(edit), 1, 'outcome of attempt aaaaaaaa (recomputed)')
+
+    def ordinary_run(self, recorded_r, outcome):
+        """The prod export turned into a run that is not a fit, judged by params.r."""
+        def edit(s):
+            attempt = s['spine']['attempts'][0]
+            criterion = {'all': [{'metric': 'params.r', 'op': 'lt', 'threshold': 100}]}
+            s['spine']['criterion'] = criterion
+            s['spine']['criterion_digest'] = recheck.digest(criterion)
+            attempt['evidence']['criterion_digest'] = s['spine']['criterion_digest']
+            attempt['evidence']['fit'] = None
+            s['run'].pop('fit')
+            for holder in (attempt, attempt['evidence']):
+                holder['measurements'] = {'params': {'r': recorded_r}}
+            forge_outcome(s, outcome)
+        return self.forged(edit)
+
+    def test_ordinary_run_is_judged_by_its_result(self):
+        out = self.assert_result(self.ordinary_run(169.59999521230554, 'FAIL'), 0)
+        self.assertIn('[MATCH] outcome recomputed FAIL = recorded', out)
+        self.assertNotIn('r_squared', out)
+        self.assert_result(self.ordinary_run(1, 'PASS'), 1,
+                           'params.r (recomputed)', 'outcome (recomputed)')
+
+    def test_criterion_the_script_does_not_know(self):
+        def edit(s):
+            s['spine']['criterion']['all'][0]['op'] = 'near'
+            s['spine']['criterion_digest'] = recheck.digest(s['spine']['criterion'])
+            s['spine']['attempts'][0]['evidence']['criterion_digest'] = \
+                s['spine']['criterion_digest']
+        got = self.forged(edit)
+        self.assert_result(got, 2)
+        self.assertIn('outcome', self.result_line(got))
+
+    def test_malformed_fit_is_not_a_verdict(self):
+        # Python exits 1 on a crash; the script must not.
+        def no_fit_object(s):
+            for holder in (s['spine']['attempts'][0], s['spine']['attempts'][0]['evidence']):
+                holder['measurements'] = {'fit': 'abc'}
+
+        def zero_step(s):
+            s['reexecution']['dt'] = 0
+        for edit in (no_fit_object, zero_step):
+            with self.subTest(edit.__name__):
+                m, c = self.damaged(PROD, edit)
+                rc, out, err = run(m, c, '--reexecute')
+                self.assertNotIn('Traceback', err)
+                self.assertTrue('RESULT:' in out or rc == 2, out + err)
+
+    def test_data_far_beyond_the_horizon_do_not_run_away(self):
+        def edit(s):
+            data = s['run']['fit']['dataset']
+            data['raw']['data']['year'][20] = 1e15
+            new = data['content_digest'] = recheck.digest(data['raw'])
+            s['spine']['attempts'][0]['evidence']['fit']['dataset_digest'] = new
+        got = self.forged(edit)
+        self.assert_result(got, 2)
+        self.assertIn('r_squared', self.result_line(got))
+
+    def test_r_squared_vectors(self):
+        # Times between grid points, before 0 and beyond the export's horizon; constant
+        # data. The Rust test gets the same numbers from the fitting code itself.
+        gene = recheck.MODULES['rosenzweig_macarthur']
+        with open(os.path.join(FIXTURES, 'r_squared_vectors.json'), encoding='utf-8') as f:
+            cases = json.load(f)
+        for case in cases:
+            with self.subTest(case['what']):
+                params, _ = recheck.resolve_params(case['params'], gene)
+                series = recheck.rm_simulate(params, gene['dt'], gene['steps'])
+                got = recheck.fit_r_squared(series, params, gene['dt'], case['data'],
+                                            case['binding'])
+                self.assertEqual(got, case['r_squared'])
+
+    def test_outcome_vectors(self):
+        # The same file is checked against the kernel by the Rust test.
+        with open(os.path.join(FIXTURES, 'outcome_vectors.json'), encoding='utf-8') as f:
+            cases = json.load(f)
+        self.assertEqual({c['outcome'] for c in cases},
+                         {'PASS', 'PARTIAL', 'FAIL', 'INCONCLUSIVE', 'NOT_APPLICABLE'})
+        for case in cases:
+            with self.subTest(case['what']):
+                self.assertEqual(recheck.expected_outcome(
+                    case['criterion'], case['measurements'], case['is_fit']), case['outcome'])
 
     def test_negative_densities_are_set_to_zero(self):
         # The exports above never need this rule. The Rust test checks the same hashes.
