@@ -25,6 +25,7 @@ import hashlib
 import json
 import math
 import re
+import struct
 import sys
 import time
 
@@ -595,6 +596,15 @@ def print_bar_source(s):
             print('  set in the server code before this run (not provable from the export)')
 
 
+def same_bits(a, b):
+    """Two rows hold the same keys and the same 8 bytes of binary64 under each.
+
+    Not `==`: as floats +0.0 == -0.0, and the canonical JSON writes both as 0.
+    """
+    return a.keys() == b.keys() and all(
+        struct.pack('<d', a[k]) == struct.pack('<d', b[k]) for k in a)
+
+
 def check_level_2(rep, s, series, params, dt, steps):
     print('\nLevel 2: the model solved again from params, dt and steps')
     name = 'content_hash (re-executed)'
@@ -614,7 +624,7 @@ def check_level_2(rep, s, series, params, dt, steps):
         print('  [MISMATCH] %s: these parameters divide by zero' % name)
         return
     took = time.perf_counter() - started
-    differ = [i for i in range(len(series)) if again[i] != series[i]]
+    differ = [i for i in range(len(series)) if not same_bits(again[i], series[i])]
     rep._count('reexecute', not differ)
     print('  [%s] trajectory: %d of %d rows are identical to the CSV, bit for bit'
           % ('MISMATCH' if differ else 'MATCH', len(series) - len(differ), len(series)))
