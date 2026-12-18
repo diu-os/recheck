@@ -276,7 +276,7 @@ class Recheck(unittest.TestCase):
 
     def test_reexecute_tells_negative_zero_from_zero(self):
         # +0.0 == -0.0 as floats, and canonical JSON writes both as 0, so level 1
-        # passes. "Bit for bit" must mean the 8 bytes of the binary64 (RECHECK-3).
+        # passes. "Bit for bit" must mean the 8 bytes of the binary64 (RECHECK-3, Q-720).
         m, c = self.damaged(PROD, edit_csv=lambda t: t.replace('\n0,30,4\n', '\n-0.0,30,4\n', 1))
         self.assert_result(run(m, c), 0)
         out = self.assert_result(run(m, c, '--reexecute'), 1, 'trajectory')
