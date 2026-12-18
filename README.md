@@ -3,7 +3,8 @@
 `recheck.py` checks an export of DIU OS on your own computer. It needs no account, no network
 and no DIU OS code. You do not need Rust or access to the DIU OS repository.
 
-- One file, Python **3.8 or newer**, standard library only. Tested on 3.8 and 3.12.
+- One file, standard library only. Any Python **3.8 or newer** — the one already installed is
+  fine, there is no need to install 3.8 itself. Tested on 3.8 and 3.12.
 - **Level 1** recomputes every digest (SHA-256 fingerprint) in the export from the files.
 - **Level 2** solves the Rosenzweig-MacArthur model again and compares every number. From that
   solution and the data it works out R-squared, and from R-squared the verdict (PASS, FAIL, ...).
@@ -19,6 +20,8 @@ Ask for the export `evidence_digest` by another route as well (a paper, an e-mai
 page). It lets you notice that both files were replaced together.
 
 ## 2. Run it
+
+Run the commands in `bash` or `sh` (if your shell is fish, type `bash` first).
 
 ```
 python3 -I recheck.py MANIFEST.json TIMESERIES.csv
