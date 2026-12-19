@@ -1,5 +1,11 @@
 # Re-check a DIU OS export
 
+A small Python script for anyone who received a result from [DIU OS](https://diu-os.com) and
+wants to check it without trusting DIU OS.
+
+**First outside check.** An independent programmer re-ran the export of run 929c47f6 on their
+own machine without DIU OS code and got a full MATCH (17 Dec 2026).
+
 `recheck.py` checks an export of DIU OS on your own computer. It needs no account, no network
 and no DIU OS code. You do not need Rust or access to the DIU OS repository.
 
@@ -328,3 +334,10 @@ exit code is 2. The same happens if the data times need more than 1 000 000 step
 - `fixtures/*.json`: small test vectors. `r_squared_vectors.json` and `outcome_vectors.json` cover
   the cases of section 6 and can test a script of your own.
 - `test_recheck.py`: the tests. Run `python3 -I test_recheck.py -v`.
+- `LICENSE`: Apache-2.0.
+
+## 12. Source and licence
+
+This repository, [`github.com/diu-os/recheck`](https://github.com/diu-os/recheck), is a mirror of
+the folder `tools/recheck` of the private DIU OS repository. Changes are made there and pushed
+here, so a pull request here is read but not merged directly. Licence: Apache-2.0, see `LICENSE`.

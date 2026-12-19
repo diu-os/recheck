@@ -1,0 +1,39 @@
+# CI for the public mirror github.com/diu-os/recheck (RECHECK-PUBLIC, 18 Dec 2026).
+# Inert inside the private monorepo: GitHub only reads .github/ at a repo root.
+# In the mirror (a subtree of tools/recheck/) this file sits at the root and runs.
+name: recheck
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The README promises Python 3.8 or newer. 3.8 builds of setup-python
+          # exist for ubuntu-22.04; the current Python runs on ubuntu-latest.
+          - python: "3.8"
+            os: ubuntu-22.04
+          - python: "3.x"
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python --version
+      - run: python -m unittest -v test_recheck.py
+      # The example of the README, end to end: level 1 and 2 on the real export.
+      - run: >-
+          python -I recheck.py
+          fixtures/rm_prod_3a0c98e9/manifest.json
+          fixtures/rm_prod_3a0c98e9/timeseries.csv --reexecute
