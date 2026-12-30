@@ -22,6 +22,7 @@ FIXTURES = os.path.join(HERE, 'fixtures')
 PROD = 'rm_prod_3a0c98e9'
 HUDSON = 'rm_hudson_bay_local'
 SIR = 'sir_local'
+SIR_NOISE = 'sir_noise_local'
 PROD_HASH = '624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec'
 
 
@@ -404,6 +405,62 @@ class Recheck(unittest.TestCase):
                 rc, out, err = run(m, c, '--reexecute')
                 self.assertNotIn('Traceback', err)
                 self.assertTrue('RESULT:' in out or rc == 2, out + err)
+
+    # -- R-squared of each column ----------------------------------------------
+
+    def by_column(self, got):
+        out = got[1].split('R-squared by column', 1)
+        self.assertEqual(len(out), 2, got[1] + got[2])
+        return out[1].split('\n\n', 1)[0]
+
+    def test_columns_of_the_production_fit(self):
+        for level in ([], ['--reexecute']):
+            got = run(*(list(paths(PROD)) + level))
+            self.assert_result(got, 0)
+            block = self.by_column(got)
+            self.assertIn('hares: 0.1859', block)
+            self.assertIn('lynx: -0.0717', block)
+            # The overall value misses the bar as well: nothing hides behind it.
+            self.assertNotIn('WARNING', block)
+
+    def test_a_run_that_is_not_a_fit_has_no_columns(self):
+        self.assertNotIn('R-squared by column', run(*paths(SIR))[1])
+
+    def test_a_pass_on_noise_is_warned_about_and_stays_a_match(self):
+        # An export of a local server: SIR fitted to noise around two levels, PASS.
+        got = run(*paths(SIR_NOISE))
+        out = self.assert_result(got, 0)
+        self.assertIn('RESULT: MATCH (exit 0)', out)
+        block = self.by_column(got)
+        self.assertIn('WARNING: the overall R-squared', block)
+        self.assertIn('s_frac, i_frac', block)
+
+    def test_columns_never_change_the_result(self):
+        def beyond_the_csv(s):
+            s['run']['fit']['dataset']['raw']['data']['year'][20] = 501.0
+
+        def no_data(s):
+            s['run']['fit']['dataset']['raw'] = None
+
+        def other_r_squared(s):
+            s['run']['fit']['r_squared'] = 0.9
+
+        def broken(s):
+            s['run']['fit']['dataset']['binding'] = 'abc'
+        for edit, why in ((beyond_the_csv, 'the data reach t = 501, the CSV ends at t = 500'),
+                          (no_data, 'the export carries no data set'),
+                          (other_r_squared, 'do not give the R-squared of the export'),
+                          (broken, 'does not hold a usable fit')):
+            with self.subTest(edit.__name__):
+                m, c = self.damaged(PROD, edit)
+                got = run(m, c)
+                self.assertIn('not checked: ', self.by_column(got))
+                self.assertIn(why, self.by_column(got))
+                self.assertNotIn('R-squared by column', self.result_line(got))
+
+    def test_a_constant_column_is_not_defined(self):
+        self.assertIsNone(recheck.r_squared([0.1] * 7, [0.1] * 7))
+        self.assertEqual(recheck.r_squared([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]), 1.0)
 
     def test_data_far_beyond_the_horizon_do_not_run_away(self):
         def edit(s):

@@ -9,6 +9,9 @@ from the parameters in the export and compare the trajectory with the CSV; work
 out R-squared from that trajectory and the data, and the outcome (PASS, FAIL,
 ...) from the criterion.
 
+For a fit both levels also print R-squared of each data column. That is
+information for the reader: it does not change the result or the exit code.
+
 Exit codes
   0  every digest was recomputed and matches
   1  at least one value does not match; the RESULT line names it
@@ -33,11 +36,12 @@ GATEWAY = 'apps/api-gateway/src/routes/'
 
 # Per module: CSV header -> key in the hashed series; the input keys that enter
 # the hash, with the gene's defaults; the integration grid for exports sealed
-# before the manifest carried it.
+# before the manifest carried it. `fitted`: the series a fit compares with data.
 # Repeats: build_result, MANIFEST and the *_DT / *_STEPS constants of each gene.
 MODULES = {
     'rosenzweig_macarthur': {
         'series': (('t', 't'), ('N', 'n'), ('P', 'p')),
+        'fitted': ('n', 'p'),
         'defaults': {'r': 1.0, 'K': 3.0, 'a': 1.0, 'h': 0.5, 'e': 0.5, 'd': 0.25,
                      'N0': 1.0, 'P0': 1.0},
         'dt': 0.01, 'steps': 50000,
@@ -46,6 +50,7 @@ MODULES = {
     },
     'sir': {
         'series': (('t', 't'), ('S', 's'), ('I', 'i'), ('R', 'r')),
+        'fitted': ('s', 'i'),
         'defaults': {'beta': 0.3, 'gamma': 0.1, 'S0': 0.99, 'I0': 0.01},
         'dt': 0.01, 'steps': 16000,
         'grid_source': 'SIR_DT, SIR_STEPS in ' + GATEWAY + 'sir.rs',
@@ -292,6 +297,62 @@ def fit_r_squared(series, params, dt, data, binding):
             residual = interpolate(series, key, dt, t) - values[row]
             ss_res += residual * residual
     return 1.0 - ss_res / ss_tot if ss_tot > 0.0 else 0.0
+
+
+# -- R-squared of each column -------------------------------------------------
+
+def r_squared(observed, model):
+    """R-squared against the mean of `observed`; None if all its values are equal.
+
+    Repeats: fitting/metrics.rs::r_squared.
+    """
+    if all(v == observed[0] for v in observed):
+        return None
+    total = 0.0
+    for v in observed:
+        total += v
+    mean = total / len(observed)
+    ss_tot = ss_res = 0.0
+    for v, m in zip(observed, model):
+        ss_tot += (v - mean) * (v - mean)
+        ss_res += (m - v) * (m - v)
+    return 1.0 - ss_res / ss_tot if ss_tot > 0.0 else None
+
+
+def columns_r_squared(gene, series, dt, fit):
+    """[(column name, R-squared or None)] of a fit, from the CSV as it stands.
+
+    The model is not solved here, so the data must lie within the CSV.
+    """
+    if 'fitted' not in gene:
+        raise Unusable('this script does not know which series of the module were fitted')
+    dataset = fit['dataset']
+    if dataset.get('raw') is None:
+        raise Unusable('the export carries no data set')
+    data, binding = dataset['raw']['data'], dataset['binding']
+    times = column(data, binding['independent'])
+    names = [binding['observables'][key] for key in gene['fitted']]
+    observed = [column(data, name) for name in names]
+    if not times or any(len(values) != len(times) for values in observed):
+        raise Unusable('the data columns are empty or differ in length')
+    if not dt > 0 or not all(map(math.isfinite, times)):
+        raise Unusable('the time step or the data times are not usable')
+    need = max(math.ceil(max([0.0] + times) / dt), 1)
+    if need >= len(series):
+        raise Unusable('the data reach t = %s, the CSV ends at t = %s'
+                       % (es6_number(max(times)), es6_number(series[-1]['t'])))
+    solved = series[:need + 1]
+    model = [[interpolate(solved, key, dt, t) for t in times] for key in gene['fitted']]
+
+    # The same predictions must give the overall value the export states. If they
+    # do not, their columns say nothing about the recorded fit.
+    rows = range(len(times))
+    overall = r_squared([values[i] for i in rows for values in observed],
+                        [values[i] for i in rows for values in model])
+    stated = number(fit.get('r_squared'))
+    if stated is None or abs((overall or 0.0) - stated) > 1e-9 * max(1.0, abs(stated)):
+        raise Unusable('the CSV and the data do not give the R-squared of the export')
+    return [(name, r_squared(o, m)) for name, o, m in zip(names, observed, model)]
 
 
 # -- Level 2: the verdict -----------------------------------------------------
@@ -596,6 +657,38 @@ def print_bar_source(s):
             print('  set in the server code before this run (not provable from the export)')
 
 
+def print_columns(s, gene, series, dt):
+    """R-squared of each data column. Neither a match nor a mismatch."""
+    fit = s['run'].get('fit')
+    if not fit:
+        return
+    print('\nR-squared by column (information, not part of the result)')
+    try:
+        if gene is None or not series:
+            raise Unusable('module %s is unknown to this script' % safe(s['module_id']))
+        found = columns_r_squared(gene, series, dt, fit)
+        bars = [c for c in conditions(s['spine']['criterion'])
+                if c['metric'] == 'fit.r_squared' and c['op'] in ('ge', 'gt')]
+    except Unusable as e:
+        print('  not checked: %s' % e)
+        return
+    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError):
+        print('  not checked: the export does not hold a usable fit')
+        return
+    for name, value in found:
+        print('  %s: %s' % (safe(name), 'not defined, the column is constant' if value is None
+                            else '%.4f' % value))
+    stated = number(fit['r_squared'])
+    for c in bars:
+        clears = lambda v: COMPARE[c['op']](v, number(c['threshold']))  # noqa: E731
+        low = [safe(name) for name, v in found if v is None or not clears(v)]
+        if clears(stated) and low:
+            print('  WARNING: the overall R-squared, %.4f, clears the bar %s %s, but not every'
+                  % (stated, '>' if c['op'] == 'gt' else '>=', es6_number(c['threshold'])))
+            print('  column does: %s. The overall value mixes columns with different' % ', '.join(low))
+            print('  levels and can be high even when no column is described.')
+
+
 def same_bits(a, b):
     """Two rows hold the same keys and the same 8 bytes of binary64 under each.
 
@@ -753,6 +846,7 @@ def main(argv):
     check_level_1(rep, s, series, params, dt, steps)
     if args.reexecute:
         check_level_2(rep, s, series, params, dt, steps)
+    print_columns(s, gene, series, dt)
     print_bar_source(s)
 
     print('\nSummary')

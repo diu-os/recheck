@@ -1,0 +1,346 @@
+{
+ "context": {
+  "author": {
+   "display_name": null,
+   "orcid_id": null,
+   "organization": null
+  },
+  "description": null,
+  "project_id": "2593faf0-86da-43ab-b4a4-8e3a3f4d6aa2",
+  "title": null
+ },
+ "epistemic_notice": "This export certifies computational integrity, not scientific validity (DIU OS D-107). Empirical results carry a plausibility ceiling \u2014 never truth.",
+ "manifest_version": "3",
+ "researcher_annotation": {
+  "notice": "Author's interpretation \u2014 recorded as-is, not verified by DIU OS",
+  "text": null
+ },
+ "system": {
+  "content_hash": "6831bc029f0e95a58a0a373779b289f0299b236f496ed3339e45cf6c6ccdefbd",
+  "engine_ref": "diu_simulation_engine@a3e7bab",
+  "evidence": {
+   "attested_field": "evidence_digest",
+   "evidence_digest": "6d092b314452a3cf2721114be4eb4102e2cdd397ab1bdfd31b649206bacc87c7",
+   "kernel_version": "0.5.1",
+   "outcome_verifiable": true,
+   "run_schema": "diu.evidence/1",
+   "schema": "diu.export-evidence/1"
+  },
+  "export_id": "6df25492-4c9d-4f6d-828d-7e298fd82699",
+  "hash_scope": "rfc8785-sha256 over full run result (= module_runs.result_digest)",
+  "module_id": "sir",
+  "module_version": "1.0.0",
+  "params": {
+   "I0": 0.007426611512484203,
+   "S0": 0.8993474690505825,
+   "beta": 0.009609258342761873,
+   "gamma": 5.577427441353017e-21
+  },
+  "reexecution": {
+   "dt": 0.01,
+   "steps": 16000
+  },
+  "result_digest": "6831bc029f0e95a58a0a373779b289f0299b236f496ed3339e45cf6c6ccdefbd",
+  "run": {
+   "created_at": "2026-12-30T13:18:46.504452Z",
+   "epistemic_type": "hypothesis",
+   "evidence_digest": "7e555befbce858715b4e308ebaf688f54a8628e4ca353a6d9ae5f79e01d417a1",
+   "execution_class": "native",
+   "fit": {
+    "dataset": {
+     "binding": {
+      "independent": "day",
+      "observables": {
+       "i": "i_frac",
+       "s": "s_frac"
+      }
+     },
+     "content_digest": "1c9585f0e4c171fadd679ab8f9922393080f5acc6ef2cd52481ce82f92f0e106",
+     "id": "31270bc1-175a-489f-bef7-ab65b1e34c1a",
+     "raw": {
+      "columns": [
+       {
+        "name": "day",
+        "role": "independent",
+        "uncertainty": null,
+        "unit": "day"
+       },
+       {
+        "name": "s_frac",
+        "role": "observed",
+        "uncertainty": null,
+        "unit": "1"
+       },
+       {
+        "name": "i_frac",
+        "role": "observed",
+        "uncertainty": null,
+        "unit": "1"
+       }
+      ],
+      "data": {
+       "day": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0,
+        11.0,
+        12.0,
+        13.0,
+        14.0,
+        15.0,
+        16.0,
+        17.0,
+        18.0,
+        19.0,
+        20.0,
+        21.0,
+        22.0,
+        23.0,
+        24.0,
+        25.0,
+        26.0,
+        27.0,
+        28.0,
+        29.0,
+        30.0,
+        31.0,
+        32.0,
+        33.0,
+        34.0,
+        35.0,
+        36.0,
+        37.0,
+        38.0,
+        39.0
+       ],
+       "i_frac": [
+        0.007426611512484203,
+        0.008888718780688861,
+        0.011199013454282161,
+        0.007822843440368397,
+        0.007764859020633199,
+        0.01347909444194613,
+        0.007638079683384437,
+        0.01574226666689061,
+        0.014644465600123717,
+        0.009998495416152936,
+        0.007112890839219649,
+        0.009008260245850472,
+        0.013038973216740427,
+        0.010159722883629875,
+        0.012513210851089442,
+        0.010997518661711114,
+        0.010641800772282982,
+        0.009863701504524409,
+        0.012140866558103909,
+        0.008562261810464076,
+        0.01030149856063584,
+        0.01266707008028578,
+        0.006435011514931532,
+        0.014807785370187185,
+        0.013354525268566104,
+        0.011927197818163659,
+        0.00960243997634171,
+        0.007021169588365508,
+        0.013430023458013494,
+        0.010201172673136505,
+        0.01257451032942377,
+        0.013208402952840006,
+        0.006496171223812178,
+        0.01338072914293823,
+        0.008441260229665588,
+        0.013419680391726082,
+        0.014138538946578762,
+        0.012696983964777482,
+        0.01325322492392246,
+        0.010656367303061999
+       ],
+       "s_frac": [
+        0.8993474690505825,
+        0.8928238898847074,
+        0.9000102820952173,
+        0.9009604641112644,
+        0.9028305976495594,
+        0.9013210300073116,
+        0.90329153353745,
+        0.8892952861415877,
+        0.8990147202854927,
+        0.9072902583779952,
+        0.896140125916259,
+        0.9046683450437465,
+        0.8938088920297914,
+        0.9023013536661507,
+        0.8904401232769761,
+        0.9032245351156474,
+        0.89869968396943,
+        0.9015503949794894,
+        0.9006263668602869,
+        0.904346500307434,
+        0.8999831701261837,
+        0.9001080993744812,
+        0.8932431614234386,
+        0.8965391560946301,
+        0.9077605547888286,
+        0.9020647489515842,
+        0.9073998194489956,
+        0.8905651822718358,
+        0.8954836897056859,
+        0.8938961407832234,
+        0.8973044819601771,
+        0.8970504145612345,
+        0.9018467801282232,
+        0.8954030418794257,
+        0.8957284716560316,
+        0.900229863717923,
+        0.9001528204565746,
+        0.9008822287095899,
+        0.9020291412902803,
+        0.9021679375482414
+       ]
+      },
+      "row_count": 40
+     }
+    },
+    "r_squared": 0.9999149477049742,
+    "source_id": "31270bc1-175a-489f-bef7-ab65b1e34c1a"
+   },
+   "id": "5f3b2958-f7ba-48c7-9f73-e77737890300",
+   "outcome_verifiable": true,
+   "run_kind": "fitting",
+   "seed": null
+  },
+  "sealed_at": "2026-12-30T13:18:51Z",
+  "spine": {
+   "attempts": [
+    {
+     "criterion_outcome": "PASS",
+     "dataset": {
+      "binding": {
+       "independent": "day",
+       "observables": {
+        "i": "i_frac",
+        "s": "s_frac"
+       }
+      },
+      "content_digest": "1c9585f0e4c171fadd679ab8f9922393080f5acc6ef2cd52481ce82f92f0e106",
+      "id": "31270bc1-175a-489f-bef7-ab65b1e34c1a"
+     },
+     "evidence": {
+      "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+      "criterion_outcome": "PASS",
+      "engine_ref": "diu_simulation_engine@a3e7bab",
+      "fit": {
+       "binding": {
+        "independent": "day",
+        "observables": {
+         "i": "i_frac",
+         "s": "s_frac"
+        }
+       },
+       "dataset_digest": "1c9585f0e4c171fadd679ab8f9922393080f5acc6ef2cd52481ce82f92f0e106",
+       "dataset_id": "31270bc1-175a-489f-bef7-ab65b1e34c1a",
+       "initial": {
+        "beta": 0.3,
+        "gamma": 0.1
+       }
+      },
+      "measurements": {
+       "fit": {
+        "converged": 1.0,
+        "gradient_norm": 1.5491111250147195e-10,
+        "iterations": 11.0,
+        "r_squared": 0.9999149477049742,
+        "stalled": 0.0,
+        "within_bounds": 1.0
+       }
+      },
+      "module_id": "sir",
+      "params": {
+       "I0": 0.007426611512484203,
+       "S0": 0.8993474690505825,
+       "beta": 0.009609258342761873,
+       "gamma": 5.577427441353017e-21
+      },
+      "result_digest": "6831bc029f0e95a58a0a373779b289f0299b236f496ed3339e45cf6c6ccdefbd",
+      "schema": "diu.evidence/1"
+     },
+     "evidence_digest": "7e555befbce858715b4e308ebaf688f54a8628e4ca353a6d9ae5f79e01d417a1",
+     "id": "5f3b2958-f7ba-48c7-9f73-e77737890300",
+     "measurements": {
+      "fit": {
+       "converged": 1.0,
+       "gradient_norm": 1.5491111250147195e-10,
+       "iterations": 11.0,
+       "r_squared": 0.9999149477049742,
+       "stalled": 0.0,
+       "within_bounds": 1.0
+      }
+     },
+     "outcome_verifiable": true,
+     "result_digest": "6831bc029f0e95a58a0a373779b289f0299b236f496ed3339e45cf6c6ccdefbd"
+    }
+   ],
+   "criterion": {
+    "all": [
+     {
+      "metric": "fit.r_squared",
+      "op": "ge",
+      "threshold": 0.5
+     }
+    ]
+   },
+   "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+   "criterion_outcome": "PASS",
+   "criterion_source": null,
+   "declared_by": "author",
+   "experiment_id": "b25fae06-190a-47b9-b31e-5f151341d5d6",
+   "file_drawer_scope": "project_module",
+   "hypothesis_experiments": [
+    {
+     "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+     "declared_at": "2026-12-30T13:18:20.550718Z",
+     "declared_by": "server",
+     "first_execution_at": "2026-12-30T13:18:20.550718Z",
+     "id": "84859549-65e4-4081-ad00-859f743e5eaf",
+     "kind": "calibration",
+     "outcomes": [
+      "PASS"
+     ]
+    },
+    {
+     "criterion_digest": "134b60733641785234db89aa4f106b3fb2f5da77d3cd4a309eda39b1043dd3bd",
+     "declared_at": "2026-12-30T13:18:20.748362Z",
+     "declared_by": "author",
+     "first_execution_at": "2026-12-30T13:18:20.942129Z",
+     "id": "72dc3cc5-2def-40d0-b1d2-11fd849e16e9",
+     "kind": "confirmatory",
+     "outcomes": [
+      "PASS"
+     ]
+    },
+    {
+     "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+     "declared_at": "2026-12-30T13:18:46.383266Z",
+     "declared_by": "author",
+     "first_execution_at": "2026-12-30T13:18:46.504452Z",
+     "id": "b25fae06-190a-47b9-b31e-5f151341d5d6",
+     "kind": "calibration",
+     "outcomes": [
+      "PASS"
+     ]
+    }
+   ],
+   "hypothesis_id": null,
+   "kind": "calibration",
+   "question_id": null
+  }
+ }
+}

@@ -52,6 +52,7 @@ python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3
 | `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
 | `criterion bar ... = diu-kernel ...` | where the bar was published; compare the date and the value yourself (section 4) |
 | `criterion bar: not checked: ...` | the export does not say where the bar was published; the reason follows |
+| `R-squared by column` | each data column on its own, and a WARNING if one misses the bar (section 6) |
 | `[NONE]` | the export has no such item, for example no criterion was declared |
 | `dt, steps ... [from export ...]` | the time step and step count come from the manifest |
 | `dt, steps ... [fallback: ...]` | an older export without them; the script used its own copy |
@@ -195,6 +196,12 @@ R2     = 1 - ss_res / ss_tot        (0 if ss_tot is 0)
 1 is a perfect fit, 0 is no better than the single number `mean`, and below 0 is worse than it.
 Because the mean is common to both columns, R2 differs from what you get column by column.
 
+**Column by column.** For a fit of `rosenzweig_macarthur` or `sir` the script also prints the
+R-squared of each data column, against that column's own mean, with or without `--reexecute`. If
+the overall value clears the bar and a column does not, it prints a WARNING: columns on different
+levels can give an overall value near 1 even when the model describes none of them. This is
+information for you; it does not change the result or the exit code.
+
 **No tolerance.** DIU OS stores R2 as computed, without rounding, so the script asks for the same
 64-bit number. To get it, add the values one by one, row by row, prey before predators. Do not use
 Python's `sum()`: since version 3.12 it corrects rounding errors and may change the last digit.
@@ -302,6 +309,7 @@ For readers who do have the source. The first two files are also public, in
 | step and step count | `RM_DT`, `RM_STEPS` in `rm.rs`, and the same in the others |
 | `fit_r_squared` | `fit.rs` `bind_data`, `run_solver` (how far the model is solved); `apps/api-gateway/src/fitting/mod.rs` `fit` (R-squared) |
 | `interpolate` | `fit.rs` `interpolate_grid` |
+| `r_squared`, `columns_r_squared` | `fitting/metrics.rs` `series_r_squared`; `fit.rs` `predict` |
 | `r_squared` stored unrounded | `fit.rs` `fit_measurements` |
 | `condition_holds` | `kernel/src/criterion.rs` `Criterion::verdict` |
 | `fit_is_measured` | `kernel/src/criterion.rs` `fit_no_measurement` |
@@ -331,6 +339,8 @@ exit code is 2. The same happens if the data times need more than 1 000 000 step
 - `fixtures/rm_prod_3a0c98e9`: a real export from diu-os.com, a fit to the Hudson Bay hare and
   lynx data. The author's name was replaced with "Test Author"; no digest covers it.
 - `fixtures/rm_hudson_bay_local`, `fixtures/sir_local`: exports from a test server.
+- `fixtures/sir_noise_local`: SIR fitted to random noise on a test server. The overall R-squared
+  passes the bar and no column does.
 - `fixtures/*.json`: small test vectors. `r_squared_vectors.json` and `outcome_vectors.json` cover
   the cases of section 6 and can test a script of your own.
 - `test_recheck.py`: the tests. Run `python3 -I test_recheck.py -v`.
