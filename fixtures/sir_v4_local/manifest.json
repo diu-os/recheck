@@ -1,0 +1,457 @@
+{
+  "context": {
+    "author": {
+      "display_name": null,
+      "orcid_id": null,
+      "organization": null
+    },
+    "description": null,
+    "project_id": "cab56409-20b0-472e-801d-7ba23ee5f851",
+    "title": null
+  },
+  "epistemic_notice": "This export certifies computational integrity, not scientific validity (DIU OS D-107). Empirical results carry a plausibility ceiling — never truth.",
+  "manifest_version": "4",
+  "researcher_annotation": {
+    "notice": "Author's interpretation — recorded as-is, not verified by DIU OS",
+    "text": null
+  },
+  "system": {
+    "content_hash": "c1e75f112d864efd2fb0778d4e2d85436866097f9d7533626ffbdd3458af1446",
+    "engine_ref": "diu_simulation_engine@743b4a6",
+    "evidence": {
+      "attested_field": "evidence_digest",
+      "evidence_digest": "ca33ec3a55c00fcfdc22606f6c0bb4cf064854acbb3811d6a0ea61e598770370",
+      "kernel_version": "0.5.2",
+      "outcome_verifiable": true,
+      "run_schema": "diu.evidence/2",
+      "schema": "diu.export-evidence/1"
+    },
+    "export_id": "3165091a-f91c-44fc-a6c7-b471378489cf",
+    "hash_scope": "rfc8785-sha256 over full run result (= module_runs.result_digest)",
+    "module_id": "sir",
+    "module_version": "1.0.0",
+    "params": {
+      "I0": 0.01,
+      "S0": 0.99,
+      "beta": 0.49374096847869475,
+      "gamma": 0.19917474111642375
+    },
+    "reexecution": {
+      "dt": 0.01,
+      "steps": 16000
+    },
+    "result_digest": "c1e75f112d864efd2fb0778d4e2d85436866097f9d7533626ffbdd3458af1446",
+    "run": {
+      "created_at": "2026-12-30T19:01:46.817885Z",
+      "epistemic_type": "hypothesis",
+      "evidence_digest": "959d150a70661898d3127c3bd837e0b9a37196aeb5f44fd6a88b9492e279c678",
+      "execution_class": "native",
+      "fit": {
+        "dataset": {
+          "binding": {
+            "independent": "time",
+            "observables": {
+              "i": "predator",
+              "s": "prey"
+            }
+          },
+          "content_digest": "e182e724f0f3e10cb5934db016de1505d8df505a13d5615cdd531403c9f5f165",
+          "id": "4338e8cd-0501-403b-81df-342ee26d4131",
+          "raw": {
+            "columns": [
+              {
+                "name": "time",
+                "role": "independent",
+                "uncertainty": null,
+                "unit": "yr"
+              },
+              {
+                "name": "prey",
+                "role": "observed",
+                "uncertainty": 0.05,
+                "unit": "thousands"
+              },
+              {
+                "name": "predator",
+                "role": "observed",
+                "uncertainty": null,
+                "unit": "thousands"
+              }
+            ],
+            "data": {
+              "predator": [
+                0.01,
+                0.0511258728071584,
+                -0.08830797792247637,
+                -0.01694209152058222,
+                0.009285005007113638,
+                -0.07835480737709552,
+                0.07558457331513599,
+                -0.025207300608354938,
+                0.12598724976574854,
+                0.08735256660490776,
+                0.24342035718422922,
+                0.07073722171807326,
+                0.15014639781077233,
+                0.24500970329877225,
+                0.2592280465439348,
+                0.21133818234352691,
+                0.1391515183244859,
+                0.1802834786521855,
+                0.26958682526848304,
+                0.36753261179201846,
+                0.19683245692772028,
+                0.2503929443372098,
+                0.16753477382050008,
+                0.14540997621384139,
+                0.12929230097736283,
+                0.1225401097308629,
+                0.18022140428724198,
+                0.07157173790242025,
+                0.058240653261876926,
+                0.14675230788794907,
+                0.05890309739233756,
+                0.05339359701246352,
+                0.0040237644593904,
+                0.09543145995776184,
+                0.0891317015085315,
+                -0.053517300642387036,
+                -0.09781415029930221,
+                0.032606040321922866,
+                0.05513722808652195,
+                0.05251143024515538,
+                0.04235406795533975,
+                0.031275789441781054,
+                0.08538832748875409,
+                -0.03194428504555235,
+                -0.027662655665815678,
+                0.015216354928348816,
+                -0.029162471992016256,
+                -0.02892285275792143,
+                -0.051473474905957745,
+                0.09201351128329259,
+                0.021008114398647353,
+                0.03277499287686622,
+                0.09860239204973364,
+                -0.005999510221210317,
+                0.009934224072560852,
+                0.0064316599634340384,
+                0.01847594942036647,
+                0.03248474098208464,
+                0.09996885813826548,
+                0.059320948620004005
+              ],
+              "prey": [
+                0.99,
+                0.9450029844324256,
+                1.01584387960261,
+                0.9612577090309476,
+                0.9104196966895141,
+                1.0036806467948742,
+                0.9219892312866166,
+                0.8795675738077365,
+                0.795354497327883,
+                0.8149109035145135,
+                0.7749611347278901,
+                0.8189907952228903,
+                0.6084157887129666,
+                0.6309877031981822,
+                0.5895264895488866,
+                0.5742347680421953,
+                0.3885555201133476,
+                0.4451308959752106,
+                0.294064939780069,
+                0.25299517861635407,
+                0.23200183429536372,
+                0.1906687556214361,
+                0.2122349858103043,
+                0.2298495615852558,
+                0.2093444683076357,
+                0.21095442387006486,
+                0.133902316899498,
+                0.1466056416258269,
+                0.10073002716350131,
+                0.14634968185425276,
+                0.18826401830502293,
+                0.203772715789935,
+                0.06650725495387994,
+                0.15234530412413896,
+                0.10698996014872751,
+                0.20638386934379566,
+                0.13737709166903767,
+                0.14926834886249085,
+                0.14410011861290026,
+                0.11495516167844338,
+                0.18806931792566087,
+                0.04175621143731831,
+                0.18026120038571497,
+                0.11451911272804866,
+                0.02008185516216232,
+                0.20020668589987672,
+                0.023639357334440364,
+                0.08921396118083261,
+                0.12461307064465463,
+                0.07592279403992785,
+                0.14108388764078023,
+                0.13090037670102483,
+                0.053431758020996666,
+                0.16601685841038785,
+                0.14775987582617087,
+                0.1485809814968831,
+                0.09803806342735608,
+                0.11987852742514103,
+                0.03963638774585278,
+                0.15874370346291905
+              ],
+              "time": [
+                0.0,
+                1.0,
+                2.0,
+                3.0,
+                4.0,
+                5.0,
+                6.0,
+                7.0,
+                8.0,
+                9.0,
+                10.0,
+                11.0,
+                12.0,
+                13.0,
+                14.0,
+                15.0,
+                16.0,
+                17.0,
+                18.0,
+                19.0,
+                20.0,
+                21.0,
+                22.0,
+                23.0,
+                24.0,
+                25.0,
+                26.0,
+                27.0,
+                28.0,
+                29.0,
+                30.0,
+                31.0,
+                32.0,
+                33.0,
+                34.0,
+                35.0,
+                36.0,
+                37.0,
+                38.0,
+                39.0,
+                40.0,
+                41.0,
+                42.0,
+                43.0,
+                44.0,
+                45.0,
+                46.0,
+                47.0,
+                48.0,
+                49.0,
+                50.0,
+                51.0,
+                52.0,
+                53.0,
+                54.0,
+                55.0,
+                56.0,
+                57.0,
+                58.0,
+                59.0
+              ]
+            },
+            "row_count": 60
+          }
+        },
+        "metrics": {
+          "k": 4,
+          "r2_min": 0.6523313810088378,
+          "series": {
+            "i": {
+              "n": 60,
+              "r2": 0.6523313810088378,
+              "rmse": 0.057174539085313836,
+              "sse": 0.19613567517708475
+            },
+            "s": {
+              "chi2": 55.67273208255858,
+              "n": 60,
+              "r2": 0.9765060457328104,
+              "rmse": 0.048163234630853105,
+              "sse": 0.1391818302063965
+            }
+          }
+        },
+        "r_squared": 0.9606807408761785,
+        "source_id": "4338e8cd-0501-403b-81df-342ee26d4131",
+        "termination": "converged_ftol"
+      },
+      "id": "6bca6003-03d5-490b-8e26-a546d69870aa",
+      "outcome_verifiable": true,
+      "run_kind": "fitting",
+      "seed": null
+    },
+    "sealed_at": "2026-12-30T19:01:59Z",
+    "spine": {
+      "attempts": [
+        {
+          "criterion_outcome": "PASS",
+          "dataset": {
+            "binding": {
+              "independent": "time",
+              "observables": {
+                "i": "predator",
+                "s": "prey"
+              }
+            },
+            "content_digest": "e182e724f0f3e10cb5934db016de1505d8df505a13d5615cdd531403c9f5f165",
+            "id": "4338e8cd-0501-403b-81df-342ee26d4131"
+          },
+          "evidence": {
+            "criterion_digest": "4f7b89399d5faa612b139c8bfea708820bc7161b399969124bfbd5d062af21e1",
+            "criterion_outcome": "PASS",
+            "engine_ref": "diu_simulation_engine@743b4a6",
+            "fit": {
+              "binding": {
+                "independent": "time",
+                "observables": {
+                  "i": "predator",
+                  "s": "prey"
+                }
+              },
+              "dataset_digest": "e182e724f0f3e10cb5934db016de1505d8df505a13d5615cdd531403c9f5f165",
+              "dataset_id": "4338e8cd-0501-403b-81df-342ee26d4131",
+              "initial": {
+                "beta": 0.3,
+                "gamma": 0.1
+              }
+            },
+            "measurements": {
+              "fit": {
+                "converged": 1.0,
+                "gradient_norm": 1.1499349764292289e-6,
+                "iterations": 7.0,
+                "r_squared": 0.9606807408761785,
+                "stalled": 0.0,
+                "termination": "converged_ftol",
+                "within_bounds": 1.0
+              },
+              "metrics": {
+                "k": 4,
+                "r2_min": 0.6523313810088378,
+                "series": {
+                  "i": {
+                    "n": 60,
+                    "r2": 0.6523313810088378,
+                    "rmse": 0.057174539085313836,
+                    "sse": 0.19613567517708475
+                  },
+                  "s": {
+                    "chi2": 55.67273208255858,
+                    "n": 60,
+                    "r2": 0.9765060457328104,
+                    "rmse": 0.048163234630853105,
+                    "sse": 0.1391818302063965
+                  }
+                }
+              }
+            },
+            "module_id": "sir",
+            "params": {
+              "I0": 0.01,
+              "S0": 0.99,
+              "beta": 0.49374096847869475,
+              "gamma": 0.19917474111642375
+            },
+            "result_digest": "c1e75f112d864efd2fb0778d4e2d85436866097f9d7533626ffbdd3458af1446",
+            "schema": "diu.evidence/2"
+          },
+          "evidence_digest": "959d150a70661898d3127c3bd837e0b9a37196aeb5f44fd6a88b9492e279c678",
+          "evidence_schema": "diu.evidence/2",
+          "id": "6bca6003-03d5-490b-8e26-a546d69870aa",
+          "measurements": {
+            "fit": {
+              "converged": 1.0,
+              "gradient_norm": 1.1499349764292289e-6,
+              "iterations": 7.0,
+              "r_squared": 0.9606807408761785,
+              "stalled": 0.0,
+              "termination": "converged_ftol",
+              "within_bounds": 1.0
+            },
+            "metrics": {
+              "k": 4,
+              "r2_min": 0.6523313810088378,
+              "series": {
+                "i": {
+                  "n": 60,
+                  "r2": 0.6523313810088378,
+                  "rmse": 0.057174539085313836,
+                  "sse": 0.19613567517708475
+                },
+                "s": {
+                  "chi2": 55.67273208255858,
+                  "n": 60,
+                  "r2": 0.9765060457328104,
+                  "rmse": 0.048163234630853105,
+                  "sse": 0.1391818302063965
+                }
+              }
+            }
+          },
+          "outcome_verifiable": true,
+          "result_digest": "c1e75f112d864efd2fb0778d4e2d85436866097f9d7533626ffbdd3458af1446"
+        }
+      ],
+      "criterion": {
+        "all": [
+          {
+            "metric": "metrics.r2_min",
+            "op": "ge",
+            "threshold": 0.5
+          }
+        ]
+      },
+      "criterion_digest": "4f7b89399d5faa612b139c8bfea708820bc7161b399969124bfbd5d062af21e1",
+      "criterion_outcome": "PASS",
+      "criterion_source": null,
+      "declared_by": "author",
+      "experiment_id": "8cad8c33-ca3a-45d6-aef7-80b5720bcbaf",
+      "file_drawer_scope": "project_module",
+      "hypothesis_experiments": [
+        {
+          "criterion_digest": "4f7b89399d5faa612b139c8bfea708820bc7161b399969124bfbd5d062af21e1",
+          "declared_at": "2026-12-30T19:01:46.706358Z",
+          "declared_by": "author",
+          "first_execution_at": "2026-12-30T19:01:46.817885Z",
+          "id": "8cad8c33-ca3a-45d6-aef7-80b5720bcbaf",
+          "kind": "confirmatory",
+          "outcomes": [
+            "PASS"
+          ]
+        },
+        {
+          "criterion_digest": "a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f",
+          "declared_at": "2026-12-30T19:01:46.707939Z",
+          "declared_by": "author",
+          "first_execution_at": "2026-12-30T19:01:46.707939Z",
+          "id": "1786d4a1-35ad-47fc-bd76-f67ab32ca027",
+          "kind": "calibration",
+          "outcomes": [
+            "PASS",
+            "PASS"
+          ]
+        }
+      ],
+      "hypothesis_id": null,
+      "kind": "confirmatory",
+      "question_id": null
+    }
+  }
+}

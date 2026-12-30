@@ -11,9 +11,11 @@ and no DIU OS code. You do not need Rust or access to the DIU OS repository.
 
 - One file, standard library only. Any Python **3.8 or newer** — the one already installed is
   fine, there is no need to install 3.8 itself. Tested on 3.8 and 3.12.
-- **Level 1** recomputes every digest (SHA-256 fingerprint) in the export from the files.
-- **Level 2** solves the Rosenzweig-MacArthur model again and compares every number. From that
-  solution and the data it works out R-squared, and from R-squared the verdict (PASS, FAIL, ...).
+- **Level 1** recomputes every digest (SHA-256 fingerprint) in the export from the files. In an
+  export of manifest version 4 it also works out, from the CSV and the data, the metrics of every
+  series, whether the parameters lie in the domain of the model, and the verdict (PASS, FAIL, ...).
+- **Level 2** solves the model again (Rosenzweig-MacArthur or SIR) and compares every number. For
+  an export of an older version it works out R-squared and the verdict here.
 
 ## 1. What to ask the owner for
 
@@ -47,8 +49,11 @@ python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3
 |---|---|
 | `[MATCH]` | the recomputed value equals the recorded one |
 | `[MISMATCH]` | it does not; both values are printed |
-| `r_squared recomputed ... = recorded` | level 2: R-squared from the new trajectory and the data (section 6) |
-| `outcome recomputed ... = recorded` | level 2: the verdict from the criterion and that R-squared (section 6) |
+| `r_squared recomputed ... = recorded` | R-squared from the trajectory and the data (section 6). Level 2 for older exports |
+| `metrics.... recomputed ... = recorded` | version 4: one number of one series, or of the worst one (section 6) |
+| `within_bounds recomputed ... = recorded` | version 4: whether the parameters lie in the domain of the model (section 6) |
+| `outcome recomputed ... = recorded` | the verdict from the criterion and these numbers (section 6). Level 2 for older exports |
+| `only the code of the gene could report this number` | a Python gene spoke about itself; the bar was not applied to that number |
 | `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
 | `criterion bar ... = diu-kernel ...` | where the bar was published; compare the date and the value yourself (section 4) |
 | `criterion bar: not checked: ...` | the export does not say where the bar was published; the reason follows |
@@ -70,7 +75,9 @@ manifest says the same thing in two places, so they are counted apart.
 ## 4. What a match proves, and what it does not
 
 **Level 1 proves** that the files agree with each other: the CSV, the parameters, the criterion,
-the data set and the list of attempts are the ones the digests were computed from.
+the data set and the list of attempts are the ones the digests were computed from. For an export
+of manifest version 4 it also proves that the CSV and the data give exactly the recorded metrics,
+domain check and outcome.
 
 **Level 2 proves** three more things:
 
@@ -101,10 +108,11 @@ You do not have to trust the script either: sections 5 to 7 are enough to write 
 - that the model suits the data, that the parameters can be determined from it, or that the
   criterion is a sensible one;
 - that repeating the fit gives the same parameters. The fitting itself is not repeated, so what
-  the solver reported about itself (`converged`, `stalled`, `gradient_norm`, `within_bounds`,
-  `iterations`) is taken from the export;
-- the measurements of *other* attempts of the same experiment. Level 2 checks that their outcomes
-  follow from their recorded measurements, no more;
+  the solver reported about itself (`converged`, `stalled`, `gradient_norm`, `iterations` and, in
+  version 4, `termination`) is taken from the export. Before version 4 so is `within_bounds`;
+- the measurements of *other* attempts of the same experiment. The script checks that their
+  outcomes follow from their recorded measurements, no more;
+- what a Python gene computed. Its code is not in the export;
 - who made the export, and when. No digest covers the author, title, dates or the list of other
   experiments. Someone who edits the files and recomputes every digest passes level 1. This is
   why you ask for `evidence_digest` by another route.
@@ -166,13 +174,26 @@ The model uses only + - * /, which IEEE 754 defines to the last bit, so the resu
 depend on the computer. A compiler that merges a multiplication and an addition into one
 operation (FMA) can break this. Python does not do that.
 
+**SIR** (Kermack-McKendrick epidemic) is solved by the same method. S is the susceptible, I the
+infected and R the recovered fraction. Parameters: `beta` (0.3), `gamma` (0.1), `S0` (0.99), `I0`
+(0.01); step 0.01, 16 000 steps, t up to 160.
+
+```
+infection = beta * S * I
+dS = -infection
+dI = infection - gamma * I
+R  = 1.0 - S - I              worked out from S and I at every row, not integrated
+```
+
+The zero rule applies to S and I.
+
 ## 6. The measurement and the verdict
 
 This section is about an export of a **fit**: `system.run.fit` is present.
 
 **Which numbers are compared.** `system.run.fit.dataset` holds the data table (`raw.data`) and the
 `binding`, which says which column is the time and which columns are prey (`n`) and predators
-(`p`). Every row and both columns are used, the first row too, with equal weights. The column
+(`p`), or for SIR `s` and `i`. Every row and both columns are used, the first row too, with equal weights. The column
 units are not converted and measurement uncertainties are not used.
 
 **The model at the time of a data row.** The data time is used as the model time as it stands:
@@ -184,7 +205,7 @@ t = 3 in the table is t = 3 in the model. For a data time `t`:
 - the solution used has `ceil(largest t / dt)` steps: the beginning of the CSV, or, if the data go
   beyond the CSV, the model solved further. At or after its end the last value is taken.
 
-**R-squared.** There is one number for prey and predators **together**, not one per column:
+**The overall R-squared** (`fit.r_squared`). One number for prey and predators **together**:
 
 ```
 mean   = average of all observed values, both columns in one list
@@ -196,14 +217,43 @@ R2     = 1 - ss_res / ss_tot        (0 if ss_tot is 0)
 1 is a perfect fit, 0 is no better than the single number `mean`, and below 0 is worse than it.
 Because the mean is common to both columns, R2 differs from what you get column by column.
 
+**The metrics of version 4** (`metrics`, section 7: evidence schema 2). For each series, with
+`residual = model - observed` and `n` rows:
+
+```
+sse  = sum of residual^2
+rmse = sqrt(sse / n)
+r2   = 1 - sse / (sum of (observed - mean of this series)^2)
+chi2 = sum of (residual / sigma)^2
+```
+
+- `r2` is absent if all observed values of the series are equal: there is nothing to explain.
+- `chi2` is there only if the data set declares a standard deviation above 0 for the column
+  (`uncertainty` in `raw.columns`).
+- `r2_min` is the lowest `r2`, the worst series. If one series has no `r2`, there is no `r2_min`.
+- `k` counts what was taken from the data: the fitted parameters and the starting values, which are
+  read off the first row (6 + 2 for Rosenzweig-MacArthur, 2 + 2 for SIR). The script checks that
+  the starting values are that row.
+
+Why the worst series and not the overall number: see the next paragraph.
+
+**The domain** (`fit.within_bounds`). A gene says where its model holds; outside it the fit is no
+measurement. `max` is the largest observed prey value.
+
+| Model | Rule |
+|---|---|
+| Rosenzweig-MacArthur | `r > 0`, `a > 0`, `d > 0`, `0 < e < 1`, `0 < K <= 10 * max`, `h > 0` and `0.1 <= a * h * max <= 10` |
+| SIR | `beta > 0`, `gamma > 0` |
+
 **Column by column.** For a fit of `rosenzweig_macarthur` or `sir` the script also prints the
 R-squared of each data column, against that column's own mean, with or without `--reexecute`. If
 the overall value clears the bar and a column does not, it prints a WARNING: columns on different
 levels can give an overall value near 1 even when the model describes none of them. This is
 information for you; it does not change the result or the exit code.
 
-**No tolerance.** DIU OS stores R2 as computed, without rounding, so the script asks for the same
-64-bit number. To get it, add the values one by one, row by row, prey before predators. Do not use
+**No tolerance.** DIU OS stores these numbers as computed, without rounding, so the script asks for
+the same 64-bit numbers. The models use only + - * /, and the metrics add a square root; IEEE 754
+fixes the last bit of each. To get them, add the values one by one, row by row, prey before predators. Do not use
 Python's `sum()`: since version 3.12 it corrects rounding errors and may change the last digit.
 
 **The criterion** (`system.spine.criterion`) is a list of conditions. Each has a `metric` (a path
@@ -233,6 +283,11 @@ applies gives the outcome:
 | none holds, at least one does not | `FAIL` |
 | one could not be read: the metric is absent or is not a number | `INCONCLUSIVE` |
 | all hold | `PASS` |
+
+**Since evidence schema 2** the bar of the platform is on the worst series: `metrics.r2_min >= 0.5`.
+A Python gene that returns numbers under `fit` or `metrics` describes itself; DIU OS did not compute
+them. They are not among the measurements, so a bar on them finds no number and the outcome is never
+`PASS`. In runs of schema 1 such a bar was still applied.
 
 **A run that is not a fit** has no R2. Its criterion reads the result itself (`params`, `dt`,
 `steps`), and only the second table applies. Level 2 compares each metric of the criterion with the
@@ -270,9 +325,11 @@ In detail:
 - **`content_hash`**: `series` is the list of CSV rows as objects. The keys are lower case:
   `{"t": ..., "n": ..., "p": ...}` for this model. `params` holds all eight parameters, defaults
   included. `dt` and `steps` are the numbers from `system.reexecution`.
-- **run `evidence_digest`**: the object holds `schema` (`diu.evidence/1`), `module_id`,
+- **run `evidence_digest`**: the object holds `schema` (`diu.evidence/1` or `/2`), `module_id`,
   `engine_ref`, `params`, `result_digest`, `criterion_digest`, `measurements`,
   `criterion_outcome` and `fit` (data set digest, column binding and starting point, or null).
+  In schema 2 `params` holds every parameter, `measurements` of a fit also hold `metrics` and
+  `fit.termination` (why the solver stopped). One experiment can hold attempts of both schemas.
 - **export `evidence_digest`**: `schema` is `diu.export-evidence/1`, `run_id` is `system.run.id`,
   and `attempts` is the list of `{run_id, result_digest, evidence_digest}` in the order of
   `system.spine.attempts`. So no attempt of the experiment can be added or hidden.
@@ -282,6 +339,13 @@ You can check one digest without the script. This is the criterion of the exampl
 ```
 printf '%s' '{"all":[{"metric":"fit.r_squared","op":"ge","threshold":0.5}]}' | sha256sum
 a22c5d864186efcf207f677f7eb461e66cc0d93d4f3a6f524e8aec44e55e487f
+```
+
+And this is the bar of the platform since version 4:
+
+```
+printf '%s' '{"all":[{"metric":"metrics.r2_min","op":"ge","threshold":0.5}]}' | sha256sum
+4f7b89399d5faa612b139c8bfea708820bc7161b399969124bfbd5d062af21e1
 ```
 
 ## 8. `engine_ref` points to a closed repository
@@ -307,7 +371,12 @@ For readers who do have the source. The first two files are also public, in
 | `build_result` | `build_result` in `rm.rs`, `sir.rs`, `seir.rs`, `dst.rs` |
 | `resolve_params` | `params_from_manifest` in the same four files |
 | step and step count | `RM_DT`, `RM_STEPS` in `rm.rs`, and the same in the others |
-| `fit_r_squared` | `fit.rs` `bind_data`, `run_solver` (how far the model is solved); `apps/api-gateway/src/fitting/mod.rs` `fit` (R-squared) |
+| `sir_simulate` | `sir.rs` `simulate`, `sir_derivatives` |
+| `fitted_data`, `fit_horizon`, `predictions` | `fit.rs` `bind_data`, `fit_steps`, `predict` |
+| `pooled_r_squared` | `apps/api-gateway/src/fitting/metrics.rs` `pooled` |
+| `series_metrics`, `fit_metrics` | `fitting/metrics.rs` `series`, `record` |
+| `in_domain` | `kernel/src/fit_domain.rs` `check_point`; the rules are `fit_domain` in the `MANIFEST` of `rm.rs`, `sir.rs` |
+| `is_server_metric` | `evidence.rs` `is_server_metric` |
 | `interpolate` | `fit.rs` `interpolate_grid` |
 | `r_squared`, `columns_r_squared` | `fitting/metrics.rs` `series_r_squared`; `fit.rs` `predict` |
 | `r_squared` stored unrounded | `fit.rs` `fit_measurements` |
@@ -324,12 +393,14 @@ For readers who do have the source. The first two files are also public, in
 
 | Module | Level 1 | Level 2 |
 |---|---|---|
-| `rosenzweig_macarthur` | yes | yes |
-| `sir`, `seir_latent`, `burton_dst` | yes | no (exit 2) |
+| `rosenzweig_macarthur`, `sir` | yes | yes |
+| `seir_latent`, `burton_dst` | yes | no (exit 2) |
 | others | all digests except `content_hash` (exit 2) | no (exit 2) |
 
-Manifest versions 2 and 3. Version 3 (since D-145) adds who declared the bar and where it was
-published; every digest is computed as in version 2. Exports of a fit sealed before mid-December 2026 do not contain the data
+Manifest versions 2, 3 and 4. Version 3 (since D-145) adds who declared the bar and where it was
+published; every digest is computed as in version 2. Version 4 (since D-147) adds the metrics of
+every series, why the solver stopped and the evidence schema of each attempt. An older copy of this
+script refuses version 4 with exit code 2: take the current one. Exports of a fit sealed before mid-December 2026 do not contain the data
 set, so `dataset_digest` (and, at level 2, R-squared and the outcome) cannot be checked and the
 exit code is 2. The same happens if the data times need more than 1 000 000 steps.
 
@@ -341,6 +412,9 @@ exit code is 2. The same happens if the data times need more than 1 000 000 step
 - `fixtures/rm_hudson_bay_local`, `fixtures/sir_local`: exports from a test server.
 - `fixtures/sir_noise_local`: SIR fitted to random noise on a test server. The overall R-squared
   passes the bar and no column does.
+- `fixtures/rm_v4_local`, `fixtures/sir_v4_local`: version 4, written by the tests of the server.
+  The Hudson Bay fit under the platform's bar (FAIL), and SIR with noise under the author's (PASS).
+- `fixtures/sir_v4_mixed_local`: version 4, an old and a new attempt in one experiment.
 - `fixtures/*.json`: small test vectors. `r_squared_vectors.json` and `outcome_vectors.json` cover
   the cases of section 6 and can test a script of your own.
 - `test_recheck.py`: the tests. Run `python3 -I test_recheck.py -v`.

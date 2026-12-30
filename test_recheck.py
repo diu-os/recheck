@@ -23,6 +23,10 @@ PROD = 'rm_prod_3a0c98e9'
 HUDSON = 'rm_hudson_bay_local'
 SIR = 'sir_local'
 SIR_NOISE = 'sir_noise_local'
+# Manifest version 4, evidence schema 2 (D-147).
+RM_V4 = 'rm_v4_local'
+SIR_V4 = 'sir_v4_local'
+MIXED = 'sir_v4_mixed_local'
 PROD_HASH = '624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec'
 
 
@@ -37,9 +41,14 @@ def run(*args):
     return p.returncode, p.stdout.decode('utf-8'), p.stderr.decode('utf-8')
 
 
+def exported(s):
+    """The attempt the export is about."""
+    return [a for a in s['spine']['attempts'] if a['id'] == s['run']['id']][0]
+
+
 def reseal(s):
     """Recompute every digest that covers the evidence, as a careful forger would."""
-    attempt = s['spine']['attempts'][0]
+    attempt = exported(s)
     attempt['evidence_digest'] = recheck.digest(attempt['evidence'])
     s['run']['evidence_digest'] = attempt['evidence_digest']
     s['evidence']['evidence_digest'] = recheck.digest(
@@ -510,9 +519,180 @@ class Recheck(unittest.TestCase):
                 self.assertEqual(recheck.digest(result), case['content_hash'])
 
     def test_reexecute_other_module(self):
-        rc, out, err = run(*paths(SIR), '--reexecute')
+        m, c = self.damaged(SIR, lambda s: s.update(module_id='seir_latent'))
+        rc, out, err = run(m, c, '--reexecute')
         self.assertEqual(rc, 2, out + err)
-        self.assertIn('re-execution not supported for sir', out + err)
+        self.assertIn('re-execution not supported for seir_latent', out + err)
+
+    # -- manifest version 4: metrics, domain and outcome (D-147) -----------------
+
+    def test_new_exports_are_recomputed_without_solving_the_model(self):
+        for fixture, outcome in ((RM_V4, 'FAIL'), (SIR_V4, 'PASS'), (MIXED, 'PASS')):
+            with self.subTest(fixture):
+                out = self.assert_result(run(*paths(fixture)), 0)
+                self.assertIn('[MATCH] outcome recomputed %s = recorded' % outcome, out)
+                self.assertIn('[MATCH] within_bounds recomputed 1.0 = recorded', out)
+                self.assertIn('[MATCH] metrics.r2_min recomputed', out)
+                self.assertIn('Tolerance: none.', out)
+                self.assertNotIn('Re-execution took', out)
+                limits = out.split('What this script does not check')[1]
+                self.assertIn('termination', limits)
+                self.assertNotIn('within_bounds', limits)
+
+    def test_new_exports_level_2(self):
+        for fixture, rows in ((RM_V4, 50001), (SIR_V4, 16001)):
+            with self.subTest(fixture):
+                out = self.assert_result(run(*paths(fixture), '--reexecute'), 0)
+                self.assertIn('%d of %d rows are identical' % (rows, rows), out)
+
+    def test_old_sir_exports_can_be_solved_again(self):
+        # Two exports the script could only check at level 1 before.
+        for fixture in (SIR, SIR_NOISE):
+            with self.subTest(fixture):
+                out = self.assert_result(run(*paths(fixture), '--reexecute'), 0)
+                self.assertIn('16001 of 16001 rows are identical', out)
+
+    def test_attempts_of_both_schemas_in_one_experiment(self):
+        out = self.assert_result(run(*paths(MIXED)), 0)
+        with open(paths(MIXED)[0], encoding='utf-8') as f:
+            attempts = json.load(f)['system']['spine']['attempts']
+        self.assertEqual({a['evidence_schema'] for a in attempts},
+                         {'diu.evidence/1', 'diu.evidence/2'})
+        self.assertRegex(out, r'\[MATCH\] outcome of attempt [0-9a-f]{8} recomputed PASS')
+        self.assertIn('the measurements of the other attempts', out)
+
+    FORGERIES = {
+        'metric': (('metrics', 'r2_min'), 0.9, 'metrics.r2_min (recomputed)'),
+        'metric of a series': (('metrics', 'series', 'KEY', 'rmse'), 0.001,
+                               'metrics.series.KEY.rmse (recomputed)'),
+        'k': (('metrics', 'k'), 1, 'metrics.k (recomputed)'),
+        'within_bounds': (('fit', 'within_bounds'), 0, 'within_bounds (recomputed)'),
+    }
+
+    def forge(self, fixture, path, value, careful):
+        def edit(s):
+            key = recheck.MODULES[s['module_id']]['fitted'][0]
+            attempt = exported(s)
+            holders = [attempt['evidence']['measurements']]
+            if careful:
+                holders.append(attempt['measurements'])
+                if path[0] == 'metrics':
+                    holders.append({'metrics': s['run']['fit']['metrics']})
+            for node in holders:
+                for part in path[:-1]:
+                    node = node[key if part == 'KEY' else part]
+                self.assertIn(path[-1], node)
+                node[path[-1]] = value
+            if careful:
+                reseal(s)
+        return self.damaged(fixture, edit)
+
+    def test_one_changed_number_is_found(self):
+        for fixture, key in ((RM_V4, 'n'), (SIR_V4, 's')):
+            for what, (path, value, name) in self.FORGERIES.items():
+                with self.subTest(fixture=fixture, what=what):
+                    # Changed in one place: a digest no longer matches.
+                    m, c = self.forge(fixture, path, value, careful=False)
+                    self.assert_result(run(m, c), 1, 'run evidence_digest')
+                    # Changed everywhere, digests recomputed: the CSV and the data tell.
+                    m, c = self.forge(fixture, path, value, careful=True)
+                    out = self.assert_result(run(m, c), 1, name.replace('KEY', key))
+                    self.assertNotIn('evidence_digest', out.split('RESULT:')[1])
+
+    def test_a_changed_outcome_is_found(self):
+        for fixture, lie in ((RM_V4, 'PASS'), (SIR_V4, 'FAIL')):
+            with self.subTest(fixture):
+                def edit(s):
+                    for holder in (s['spine'], exported(s), exported(s)['evidence']):
+                        holder['criterion_outcome'] = lie
+                    reseal(s)
+                m, c = self.damaged(fixture, edit)
+                self.assert_result(run(m, c), 1, 'outcome (recomputed)')
+
+    def test_a_number_added_or_removed_is_found(self):
+        def added(s):
+            for m in (exported(s)['evidence']['measurements'], exported(s)['measurements'],
+                      s['run']['fit']):
+                m['metrics']['r2_mean'] = 0.9
+            reseal(s)
+
+        def removed(s):
+            for m in (exported(s)['evidence']['measurements'], exported(s)['measurements'],
+                      s['run']['fit']):
+                m['metrics'].pop('r2_min')
+            reseal(s)
+        for edit, name in ((added, 'metrics.r2_mean'), (removed, 'metrics.r2_min')):
+            with self.subTest(name):
+                m, c = self.damaged(RM_V4, edit)
+                self.assert_result(run(m, c), 1, name + ' (recomputed)')
+
+    def test_an_older_manifest_version_does_not_switch_the_check_off(self):
+        # No digest covers manifest_version; the schema of the evidence decides.
+        m, c = self.forge(RM_V4, ('metrics', 'r2_min'), 0.9, careful=True)
+        with open(m, encoding='utf-8') as f:
+            doc = json.load(f)
+        doc['manifest_version'] = '3'
+        with open(m, 'w', encoding='utf-8') as f:
+            json.dump(doc, f)
+        self.assert_result(run(m, c), 1, 'metrics.r2_min (recomputed)')
+
+    def test_parameters_outside_the_domain(self):
+        gene = recheck.MODULES['rosenzweig_macarthur']
+        data = [[10.0, 40.0], [1.0, 2.0]]
+        good = {'r': 1.0, 'K': 100.0, 'a': 1.0, 'h': 0.05, 'e': 0.5, 'd': 0.2}
+        self.assertTrue(recheck.in_domain(gene, good, data))
+        self.assertTrue(recheck.in_domain(gene, dict(good, K=400.0), data))  # the edge is inside
+        for bad in ({'r': 0.0}, {'K': 400.1}, {'h': 0.0024}, {'h': 0.26}, {'e': 1.0}, {'e': 0.0},
+                    {'d': -1.0}, {'a': float('nan')}):
+            with self.subTest(bad):
+                self.assertFalse(recheck.in_domain(gene, dict(good, **bad), data))
+        self.assertFalse(recheck.in_domain(gene, good, [[-1.0, 0.0], [1.0, 2.0]]))
+
+    def test_a_constant_series_and_sigma(self):
+        flat = recheck.series_metrics([1.0, 1.0], [1.0, 3.0], None)
+        self.assertEqual(flat, {'sse': 4.0, 'rmse': 2.0 ** 0.5, 'n': 2})
+        self.assertEqual(recheck.series_metrics([1.0, 2.0], [1.0, 3.0], 0.5)['chi2'], 4.0)
+        self.assertNotIn('chi2', recheck.series_metrics([1.0, 2.0], [1.0, 3.0], 0.0))
+
+    def python_gene(self, measurements, outcome, metric='fit.r_squared'):
+        """The SIR export turned into a run of a Python gene, every digest recomputed."""
+        def edit(s):
+            attempt, criterion = exported(s), {'all': [{'metric': metric, 'op': 'ge',
+                                                        'threshold': 0.5}]}
+            s['spine']['attempts'] = [attempt]
+            s['spine']['criterion'] = criterion
+            s['spine']['criterion_digest'] = recheck.digest(criterion)
+            ev = attempt['evidence']
+            ev['criterion_digest'] = s['spine']['criterion_digest']
+            ev['fit'], ev['module_id'], s['module_id'] = None, 'liar', 'liar'
+            s['run'].pop('fit')
+            for holder in (attempt, ev):
+                holder['measurements'] = measurements
+            for holder in (s['spine'], attempt, ev):
+                holder['criterion_outcome'] = outcome
+            reseal(s)
+        return run(*self.damaged(SIR_V4, edit))
+
+    def test_a_number_the_gene_reported_about_itself(self):
+        # Honest: the number is not among the measurements, the bar was not applied. The
+        # code of the gene cannot be run here, so the exit code is 2, not 0.
+        got = self.python_gene({}, 'NOT_APPLICABLE')
+        out = self.assert_result(got, 2)
+        self.assertIn('fit.r_squared: only the code of the gene could report', out)
+        self.assertIn('measurements', self.result_line(got))
+        # A PASS resting on it is refused, whatever the digests say.
+        got = self.python_gene({'fit': {'r_squared': 1.0}}, 'PASS')
+        self.assert_result(got, 1, 'no fit.* or metrics.*')
+        self.assert_result(self.python_gene({}, 'PASS'), 1, 'outcome (recomputed)')
+
+    def test_fit_seams(self):
+        # fixtures/fit_seams.json is checked against the genes by the Rust test.
+        with open(os.path.join(FIXTURES, 'fit_seams.json'), encoding='utf-8') as f:
+            table = json.load(f)
+        mine = {m: {'fitted': list(g['fitted']), 'free': list(g['free']),
+                    'initial': list(g['initial']), 'domain': list(g['domain'])}
+                for m, g in recheck.MODULES.items() if 'fitted' in g}
+        self.assertEqual(mine, table)
 
     def test_reexecute_does_not_run_away(self):
         m, c = self.damaged(PROD, lambda s: s['reexecution'].update(steps=10 ** 15))

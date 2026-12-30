@@ -1,0 +1,78 @@
+{
+  "rosenzweig_macarthur": {
+    "fitted": [
+      "n",
+      "p"
+    ],
+    "free": [
+      "r",
+      "K",
+      "a",
+      "h",
+      "e",
+      "d"
+    ],
+    "initial": [
+      "N0",
+      "P0"
+    ],
+    "domain": [
+      {
+        "key": "r",
+        "rule": "positive"
+      },
+      {
+        "factor": 10.0,
+        "key": "K",
+        "observable": "n",
+        "rule": "below_observed_max"
+      },
+      {
+        "key": "a",
+        "rule": "positive"
+      },
+      {
+        "key": "h",
+        "max": 10.0,
+        "min": 0.1,
+        "observable": "n",
+        "rule": "product_within_over_observed_max",
+        "times": "a"
+      },
+      {
+        "key": "e",
+        "max": 1.0,
+        "min": 0.0,
+        "rule": "between"
+      },
+      {
+        "key": "d",
+        "rule": "positive"
+      }
+    ]
+  },
+  "sir": {
+    "fitted": [
+      "s",
+      "i"
+    ],
+    "free": [
+      "beta",
+      "gamma"
+    ],
+    "initial": [
+      "S0",
+      "I0"
+    ],
+    "domain": [
+      {
+        "key": "beta",
+        "rule": "positive"
+      },
+      {
+        "key": "gamma",
+        "rule": "positive"
+      }
+    ]
+  }
+}

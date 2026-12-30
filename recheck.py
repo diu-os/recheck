@@ -4,12 +4,14 @@
 usage: python3 -I recheck.py MANIFEST.json TIMESERIES.csv [--reexecute]
 
 Level 1 (always): recompute every digest of the export from the files alone.
-Level 2 (--reexecute, module rosenzweig_macarthur only): solve the model again
-from the parameters in the export and compare the trajectory with the CSV; work
-out R-squared from that trajectory and the data, and the outcome (PASS, FAIL,
-...) from the criterion.
+For an export of manifest version 4 also recompute, from the CSV and the data,
+every metric of a fit, whether its parameters lie in the domain of the model,
+and the outcome (PASS, FAIL, ...) from the criterion.
+Level 2 (--reexecute, modules rosenzweig_macarthur and sir): solve the model
+again from the parameters in the export and compare the trajectory with the CSV.
+For an older export, work out R-squared and the outcome here as well.
 
-For a fit both levels also print R-squared of each data column. That is
+For a fit both levels also print R-squared of each data column. That list is
 information for the reader: it does not change the result or the exit code.
 
 Exit codes
@@ -37,11 +39,25 @@ GATEWAY = 'apps/api-gateway/src/routes/'
 # Per module: CSV header -> key in the hashed series; the input keys that enter
 # the hash, with the gene's defaults; the integration grid for exports sealed
 # before the manifest carried it. `fitted`: the series a fit compares with data.
-# Repeats: build_result, MANIFEST and the *_DT / *_STEPS constants of each gene.
+# `free`: the parameters a fit looks for; `initial`: the ones it reads off the first
+# data row, in the order of `fitted`. `domain`: one rule per free parameter.
+# Repeats: build_result, MANIFEST and the *_DT / *_STEPS constants of each gene;
+# free_params and fixed_params in rm_fit.rs, sir_fit.rs.
 MODULES = {
     'rosenzweig_macarthur': {
         'series': (('t', 't'), ('N', 'n'), ('P', 'p')),
         'fitted': ('n', 'p'),
+        'free': ('r', 'K', 'a', 'h', 'e', 'd'),
+        'initial': ('N0', 'P0'),
+        'domain': (
+            {'rule': 'positive', 'key': 'r'},
+            {'rule': 'below_observed_max', 'key': 'K', 'observable': 'n', 'factor': 10.0},
+            {'rule': 'positive', 'key': 'a'},
+            {'rule': 'product_within_over_observed_max', 'key': 'h', 'times': 'a',
+             'observable': 'n', 'min': 0.1, 'max': 10.0},
+            {'rule': 'between', 'key': 'e', 'min': 0.0, 'max': 1.0},
+            {'rule': 'positive', 'key': 'd'},
+        ),
         'defaults': {'r': 1.0, 'K': 3.0, 'a': 1.0, 'h': 0.5, 'e': 0.5, 'd': 0.25,
                      'N0': 1.0, 'P0': 1.0},
         'dt': 0.01, 'steps': 50000,
@@ -51,6 +67,12 @@ MODULES = {
     'sir': {
         'series': (('t', 't'), ('S', 's'), ('I', 'i'), ('R', 'r')),
         'fitted': ('s', 'i'),
+        'free': ('beta', 'gamma'),
+        'initial': ('S0', 'I0'),
+        'domain': (
+            {'rule': 'positive', 'key': 'beta'},
+            {'rule': 'positive', 'key': 'gamma'},
+        ),
         'defaults': {'beta': 0.3, 'gamma': 0.1, 'S0': 0.99, 'I0': 0.01},
         'dt': 0.01, 'steps': 16000,
         'grid_source': 'SIR_DT, SIR_STEPS in ' + GATEWAY + 'sir.rs',
@@ -73,8 +95,12 @@ MODULES = {
         'source': GATEWAY + 'dst.rs',
     },
 }
-REEXECUTABLE = 'rosenzweig_macarthur'
-RUN_SCHEMA = 'diu.evidence/1'
+REEXECUTABLE = ('rosenzweig_macarthur', 'sir')
+# What a run was sealed with. Version 2 adds the metrics of every series and the
+# reason the solver stopped, and reads no `fit.*` or `metrics.*` from a gene's answer.
+SCHEMA_1 = 'diu.evidence/1'
+SCHEMA_2 = 'diu.evidence/2'
+RUN_SCHEMAS = (SCHEMA_1, SCHEMA_2)
 EXPORT_SCHEMA = 'diu.export-evidence/1'
 
 
@@ -190,7 +216,7 @@ def resolve_params(recorded, gene):
     return params, defaulted
 
 
-# -- Level 2: the Rosenzweig-MacArthur model ----------------------------------
+# -- The models ---------------------------------------------------------------
 
 def rm_derivatives(p, n, pred):
     """Repeats: rm.rs::holling_type_ii, logistic_growth, rm_derivatives.
@@ -225,7 +251,35 @@ def rm_simulate(p, dt, steps):
     return out
 
 
-# -- Level 2: the measurement -------------------------------------------------
+def sir_simulate(p, dt, steps):
+    """The same method for SIR; S and I are solved, R is 1 - S - I.
+
+    Repeats: sir.rs::simulate, sir_derivatives, sir_recovered_fraction.
+    """
+    def slope(s, i):
+        infection = p['beta'] * s * i
+        return -infection, infection - p['gamma'] * i
+    s, i = p['S0'], p['I0']
+    out = [{'t': 0.0, 's': s, 'i': i, 'r': 1.0 - s - i}]
+    for step in range(1, steps + 1):
+        k1s, k1i = slope(s, i)
+        k2s, k2i = slope(s + 0.5 * dt * k1s, i + 0.5 * dt * k1i)
+        k3s, k3i = slope(s + 0.5 * dt * k2s, i + 0.5 * dt * k2i)
+        k4s, k4i = slope(s + dt * k3s, i + dt * k3i)
+        s += dt / 6.0 * (k1s + 2.0 * k2s + 2.0 * k3s + k4s)
+        i += dt / 6.0 * (k1i + 2.0 * k2i + 2.0 * k3i + k4i)
+        if s < 0.0:
+            s = 0.0
+        if i < 0.0:
+            i = 0.0
+        out.append({'t': step * dt, 's': s, 'i': i, 'r': 1.0 - s - i})
+    return out
+
+
+SIMULATE = {'rosenzweig_macarthur': rm_simulate, 'sir': sir_simulate}
+
+
+# -- The measurement ----------------------------------------------------------
 
 # A data set may reach beyond the horizon of the export; the model is then solved
 # further, up to this many steps (years 1900-2000 at dt = 0.01 need 200000).
@@ -259,44 +313,149 @@ def interpolate(series, key, dt, t):
     return series[i][key] + (series[i + 1][key] - series[i][key]) * (x - i)
 
 
-def fit_r_squared(series, params, dt, data, binding):
-    """One R-squared over all observed values, prey and predators together.
-
-    Repeats: fit.rs::bind_data, run_solver (the horizon) and the R-squared part of
-    fitting/mod.rs::fit. Plain loops on purpose: since Python 3.12 sum() corrects
-    rounding errors, which the original does not do.
-    """
+def fitted_data(gene, dataset):
+    """(times, [observed values per fitted series], [their column names]) of a fit."""
+    data, binding = dataset['raw']['data'], dataset['binding']
     if not isinstance(data, dict) or not isinstance(binding, dict):
         raise Unusable('the export does not say which data columns were fitted')
     times = column(data, binding['independent'])
-    keys = ('n', 'p')
-    observed = [column(data, binding['observables'][key]) for key in keys]
+    names = [binding['observables'][key] for key in gene['fitted']]
+    observed = [column(data, name) for name in names]
     if any(len(values) != len(times) for values in observed):
         raise Unusable('the data columns differ in length')
+    return times, observed, names
+
+
+def fit_horizon(times, dt):
+    """How many steps the model is solved for a fit. Repeats: fit.rs::fit_steps."""
     if not dt > 0 or not all(map(math.isfinite, times)):
         raise Unusable('the time step or the data times are not usable')
-
     need = max(math.ceil(max([0.0] + times) / dt), 1)
     if need > MAX_FIT_STEPS:
         raise Unusable('the data times need %d steps, the limit is %d' % (need, MAX_FIT_STEPS))
-    if need >= len(series):
-        series = rm_simulate(params, dt, need)
-    series = series[:need + 1]
+    return need
 
+
+def predictions(module_id, series, params, dt, times):
+    """The model at every data time, one list per fitted series.
+
+    From `series` where it reaches, else from the model solved further.
+    Repeats: fit.rs::predict.
+    """
+    need = fit_horizon(times, dt)
+    if need >= len(series):
+        if module_id not in SIMULATE:
+            raise Unusable('the data go beyond the CSV and this script cannot solve the model')
+        series = SIMULATE[module_id](params, dt, need)
+    series = series[:need + 1]
+    return [[interpolate(series, key, dt, t) for t in times]
+            for key in MODULES[module_id]['fitted']]
+
+
+def pooled_r_squared(observed, model):
+    """One R-squared over all observed values, all series together.
+
+    Repeats: fitting/metrics.rs::pooled. Plain loops on purpose: since Python 3.12
+    sum() corrects rounding errors, which the original does not do.
+    """
+    rows = range(len(observed[0]))
     total, count = 0.0, 0
-    for row in range(len(times)):
+    for row in rows:
         for values in observed:
             total += values[row]
             count += 1
     mean = total / count if count else 0.0
     ss_tot = ss_res = 0.0
-    for row, t in enumerate(times):
-        for key, values in zip(keys, observed):
+    for row in rows:
+        for values, solved in zip(observed, model):
             off_mean = values[row] - mean
             ss_tot += off_mean * off_mean
-            residual = interpolate(series, key, dt, t) - values[row]
+            residual = solved[row] - values[row]
             ss_res += residual * residual
     return 1.0 - ss_res / ss_tot if ss_tot > 0.0 else 0.0
+
+
+def fit_r_squared(series, params, dt, data, binding, module_id='rosenzweig_macarthur'):
+    """pooled_r_squared of a trajectory against a data set."""
+    times, observed, _ = fitted_data(MODULES[module_id],
+                                     {'raw': {'data': data}, 'binding': binding})
+    return pooled_r_squared(observed, predictions(module_id, series, params, dt, times))
+
+
+def series_metrics(observed, model, sigma):
+    """The numbers of one series. One that is not defined is left out.
+
+    Repeats: fitting/metrics.rs::series and record.
+    """
+    residuals = [m - y for y, m in zip(observed, model)]
+    sse = 0.0
+    for r in residuals:
+        sse += r * r
+    found = {'rmse': math.sqrt(sse / len(observed)), 'sse': sse, 'n': len(observed)}
+    r2 = r_squared(observed, model)
+    if r2 is not None:
+        found['r2'] = r2
+    if sigma is not None and 0.0 < sigma < math.inf:
+        chi2 = 0.0
+        for r in residuals:
+            chi2 += (r / sigma) * (r / sigma)
+        if math.isfinite(chi2):
+            found['chi2'] = chi2
+    return found
+
+
+def fit_metrics(gene, dataset, observed, model, names):
+    """The `metrics` block of a fit (schema 2). Repeats: fitting/metrics.rs::record.
+
+    k counts what was taken from the data: the fitted parameters and the starting
+    values read off the first row.
+    """
+    sigma = {c.get('name'): number(c.get('uncertainty')) for c in dataset['raw']['columns']}
+    series = {key: series_metrics(y, m, sigma.get(name))
+              for key, y, m, name in zip(gene['fitted'], observed, model, names)}
+    found = {'series': series, 'k': len(gene['free']) + len(gene['initial'])}
+    r2 = [one.get('r2') for one in series.values()]
+    if None not in r2:
+        found['r2_min'] = min(r2)
+    return found
+
+
+def in_domain(gene, params, observed):
+    """Whether the fitted parameters lie where the gene says its model holds.
+
+    Repeats: kernel/src/fit_domain.rs::check_point.
+    """
+    largest = {key: max(values) for key, values in zip(gene['fitted'], observed)}
+    if not all(math.isfinite(params[key]) for key in gene['free']):
+        return False
+    for rule in gene['domain']:
+        value, kind = params[rule['key']], rule['rule']
+        if kind == 'positive':
+            ok = value > 0.0
+        elif kind == 'between':
+            ok = rule['min'] < value < rule['max']
+        else:
+            top = largest[rule['observable']]
+            if not (math.isfinite(top) and top > 0.0):
+                return False
+            if kind == 'below_observed_max':
+                ok = 0.0 < value <= rule['factor'] * top
+            else:  # product_within_over_observed_max
+                ok = value > 0.0 and (
+                    rule['min'] <= params[rule['times']] * value * top <= rule['max'])
+        if not ok:
+            return False
+    return True
+
+
+def leaves(value, path=''):
+    """Every number of nested objects as (dotted path, value)."""
+    if not isinstance(value, dict):
+        return [(path, value)]
+    found = []
+    for key in sorted(value):
+        found += leaves(value[key], path + '.' + key if path else key)
+    return found
 
 
 # -- R-squared of each column -------------------------------------------------
@@ -355,7 +514,7 @@ def columns_r_squared(gene, series, dt, fit):
     return [(name, r_squared(o, m)) for name, o, m in zip(names, observed, model)]
 
 
-# -- Level 2: the verdict -----------------------------------------------------
+# -- The verdict -------------------------------------------------------------
 
 COMPARE = {'lt': lambda x, bar: x < bar, 'le': lambda x, bar: x <= bar,
            'gt': lambda x, bar: x > bar, 'ge': lambda x, bar: x >= bar}
@@ -442,8 +601,8 @@ def read_manifest(path):
         doc = doc.get('sealed_manifest', doc)  # the page wraps the manifest, the API does not
     if not isinstance(doc, dict) or not isinstance(doc.get('system'), dict):
         raise Unusable('this is not a DIU OS export manifest')
-    if doc.get('manifest_version') not in ('2', '3'):
-        raise Unusable('manifest version %s is not supported, only "2" and "3"'
+    if doc.get('manifest_version') not in ('2', '3', '4'):
+        raise Unusable('manifest version %s is not supported, only "2", "3" and "4"'
                        % json.dumps(doc.get('manifest_version')))
     return doc['system']
 
@@ -562,7 +721,7 @@ def check_level_1(rep, s, series, params, dt, steps):
         if a['evidence'] is None and a['evidence_digest'] is None:
             rep.skip(name, 'recorded before DIU OS stored evidence')
             continue
-        if isinstance(a['evidence'], dict) and a['evidence'].get('schema') != RUN_SCHEMA:
+        if isinstance(a['evidence'], dict) and a['evidence'].get('schema') not in RUN_SCHEMAS:
             rep.skip(name, 'unknown schema %s' % safe(a['evidence'].get('schema')))
             continue
         # Repeats: evidence.rs::run_evidence.
@@ -595,6 +754,9 @@ def check_level_1(rep, s, series, params, dt, steps):
             rep.same(tag + key + ' = evidence', a[key], ev[key])
         rep.same(tag + 'criterion_digest = evidence', spine['criterion_digest'],
                  ev['criterion_digest'])
+        if ev.get('schema') != SCHEMA_1 or 'evidence_schema' in a:
+            rep.same(tag + 'evidence_schema = evidence', a.get('evidence_schema'),
+                     ev.get('schema'))
     mine = [a for a in attempts if a['id'] == run['id']]
     rep.same('the exported run is listed once among the attempts', len(mine), 1)
     if len(mine) == 1:
@@ -618,6 +780,11 @@ def check_level_1(rep, s, series, params, dt, steps):
                 # A fit recorded without measurements has no r_squared on either side.
                 measured = (ev['measurements'].get('fit') or {}).get('r_squared')
                 rep.same('run.fit.r_squared = evidence', fit['r_squared'], measured)
+                if ev.get('schema') == SCHEMA_2:
+                    rep.same('run.fit.metrics = evidence', fit.get('metrics'),
+                             ev['measurements'].get('metrics'))
+                    rep.same('run.fit.termination = evidence', fit.get('termination'),
+                             lookup(ev['measurements'], 'fit.termination'))
 
 
 def print_bar_source(s):
@@ -698,6 +865,21 @@ def same_bits(a, b):
         struct.pack('<d', a[k]) == struct.pack('<d', b[k]) for k in a)
 
 
+def is_recomputed(s):
+    """Whether level 1 judges this export too: it holds a run sealed since schema 2.
+
+    Read from the evidence, which a digest covers, and not from manifest_version,
+    which none does.
+    """
+    return any(isinstance(a['evidence'], dict) and a['evidence'].get('schema') == SCHEMA_2
+               for a in s['spine']['attempts'])
+
+
+def check_from_the_csv(rep, s, series, params, dt, steps):
+    print('\nMetrics, domain and outcome recomputed from the CSV and the data')
+    check_verdict(rep, s, series, params, dt, steps)
+
+
 def check_level_2(rep, s, series, params, dt, steps):
     print('\nLevel 2: the model solved again from params, dt and steps')
     name = 'content_hash (re-executed)'
@@ -710,7 +892,7 @@ def check_level_2(rep, s, series, params, dt, steps):
         return
     started = time.perf_counter()
     try:
-        again = rm_simulate(params, dt, steps)
+        again = SIMULATE[s['module_id']](params, dt, steps)
     except ZeroDivisionError:
         rep.failed.append(name)
         rep._count('reexecute', False)
@@ -734,34 +916,84 @@ def check_level_2(rep, s, series, params, dt, steps):
 
 
 def recompute_measurements(rep, s, ev, again, params, dt, steps):
-    """What the exported run measured, from the new trajectory. Prints the comparison."""
+    """What the exported run measured, from the trajectory. Prints the comparison."""
     recorded = ev['measurements']
+    module_id = s['module_id']
     if ev['fit'] is None:
         # Not a fit: the criterion reads the result itself. Repeats: evidence.rs::measurements_for.
+        found = conditions(s['spine']['criterion'])
+        if ev['schema'] == SCHEMA_2:
+            check_self_reported(rep, found, recorded)
+        if again is None:
+            # A gene this script cannot run: its answer is not in the export.
+            rep.skip('measurements', 'they are what the code of %s returned, and the export '
+                                     'does not hold it' % safe(module_id))
+            return recorded
         result = build_result(again, params, dt, steps)
-        for c in conditions(s['spine']['criterion']):
+        for c in found:
             rep.recomputed('measurement %s' % safe(c['metric']), lookup(result, c['metric']),
                            lookup(recorded, c['metric']))
         return result
-    data = (s['run'].get('fit') or {}).get('dataset') or {}
-    if data.get('raw') is None:
+    if again is None:
+        raise Unusable('module %s is unknown to this script' % safe(module_id))
+    dataset = (s['run'].get('fit') or {}).get('dataset') or {}
+    if dataset.get('raw') is None:
         raise Unusable('the export carries no data set')
-    r_squared = fit_r_squared(again, params, dt, data['raw']['data'], data['binding'])
+    gene = MODULES[module_id]
+    if 'fitted' not in gene:
+        raise Unusable('this script does not know which series of the module were fitted')
+    times, observed, names = fitted_data(gene, dataset)
+    model = predictions(module_id, again, params, dt, times)
     # Exact: the original stores the double unrounded (fit.rs::fit_measurements).
-    rep.recomputed('r_squared', r_squared, lookup(recorded, 'fit.r_squared'))
-    # The rest is the solver's report on itself; the fit is not repeated here.
-    return {'fit': dict(lookup(recorded, 'fit') or {}, r_squared=r_squared)}
+    overall = pooled_r_squared(observed, model)
+    fit = dict(lookup(recorded, 'fit') or {}, r_squared=overall)
+    if ev['schema'] == SCHEMA_1:
+        rep.recomputed('r_squared', overall, lookup(recorded, 'fit.r_squared'))
+        # The rest is the solver's report on itself; the fit is not repeated here.
+        return {'fit': fit}
+
+    print('  Tolerance: none. Every number is compared to the last bit. The models use only')
+    print('  + - * / and the metrics add a square root; IEEE 754 fixes the last bit of each.')
+    rep.recomputed('r_squared', overall, lookup(recorded, 'fit.r_squared'))
+    for key, values in zip(gene['initial'], observed):
+        rep.recomputed('%s from the first data row' % key, values[0], params[key])
+    inside = 1.0 if in_domain(gene, params, observed) else 0.0
+    rep.recomputed('within_bounds', inside, lookup(recorded, 'fit.within_bounds'))
+    metrics = fit_metrics(gene, dataset, observed, model, names)
+    mine, theirs = dict(leaves(metrics)), dict(leaves(recorded.get('metrics') or {}))
+    for path in sorted(set(mine) | set(theirs)):
+        rep.recomputed('metrics.' + safe(path), mine.get(path), theirs.get(path))
+    return {'fit': dict(fit, within_bounds=inside), 'metrics': metrics}
+
+
+def is_server_metric(path):
+    """Repeats: evidence.rs::is_server_metric."""
+    return path.split('.')[0] in ('fit', 'metrics')
+
+
+def check_self_reported(rep, found, recorded):
+    """Since schema 2 what a gene says about its own fit is not a measurement."""
+    named = [safe(c['metric']) for c in found if is_server_metric(c['metric'])]
+    if named:
+        print('  %s: only the code of the gene could report this number about itself. It is'
+              % ', '.join(named))
+        print('  not a measurement, and the bar was not applied to it.')
+    rep.same('no fit.* or metrics.* among the measurements of a run that is not a fit',
+             [k for k in ('fit', 'metrics') if k in recorded], [])
 
 
 def check_verdict(rep, s, again, params, dt, steps):
     spine = s['spine']
     for a in spine['attempts']:
         ev = a['evidence']
-        if not isinstance(ev, dict) or ev.get('schema') != RUN_SCHEMA:
+        if not isinstance(ev, dict) or ev.get('schema') not in RUN_SCHEMAS:
             continue  # level 1 has named it as not checked
         mine = a['id'] == s['run']['id']
         name = 'outcome' if mine else 'outcome of attempt %s' % safe(a['id'])[:8]
-        what = 'r_squared and outcome' if mine and ev['fit'] is not None else name
+        what = name
+        if mine and ev['fit'] is not None:
+            what = ('metrics, within_bounds and outcome' if ev['schema'] == SCHEMA_2
+                    else 'r_squared and outcome')
         try:
             measured = ev['measurements']
             if mine:
@@ -776,20 +1008,24 @@ def check_verdict(rep, s, again, params, dt, steps):
             rep.recomputed('outcome of the export', outcome, spine['criterion_outcome'])
 
 
-def print_limits(module_id, reexecuted, has_fit, attempts):
+def print_limits(module_id, reexecuted, has_fit, attempts, recomputed):
     print('\nWhat this script does not check')
     if not reexecuted:
-        hint = ('run again with --reexecute' if module_id == REEXECUTABLE
+        hint = ('run again with --reexecute' if module_id in REEXECUTABLE
                 else '--reexecute does not support this module')
         print('  - that the model gives this CSV for these parameters (%s)' % hint)
-        print('  - that the measurements, and the outcome (PASS, FAIL, ...) drawn from them,')
-        print('    are right (same)')
+        if not recomputed:
+            print('  - that the measurements, and the outcome (PASS, FAIL, ...) drawn from them,')
+            print('    are right (same)')
     if has_fit:
         print('  - that the data are right: their values, units and source')
         print('  - that repeating the fit gives these parameters. What the solver reported about')
-        print('    itself (converged, stalled, gradient_norm, within_bounds, iterations) is taken')
+        if recomputed:
+            print('    itself (converged, stalled, gradient_norm, termination, iterations) is taken')
+        else:
+            print('    itself (converged, stalled, gradient_norm, within_bounds, iterations) is taken')
         print('    from the export')
-    if reexecuted and attempts > 1:
+    if (reexecuted or recomputed) and attempts > 1:
         print('  - the measurements of the other attempts: their outcomes were worked out from')
         print('    the recorded ones')
     print('  - statistical adequacy: whether the model suits the data, whether the')
@@ -807,12 +1043,12 @@ def main(argv):
     ap.add_argument('manifest', help='manifest of the export (JSON)')
     ap.add_argument('csv', help='time series of the same export (CSV)')
     ap.add_argument('--reexecute', action='store_true',
-                    help='also solve the model again (rosenzweig_macarthur only)')
+                    help='also solve the model again (rosenzweig_macarthur and sir)')
     args = ap.parse_args(argv)
 
     s = read_manifest(args.manifest)
     module_id = s['module_id']
-    if args.reexecute and module_id != REEXECUTABLE:
+    if args.reexecute and module_id not in REEXECUTABLE:
         raise Unusable('re-execution not supported for %s' % safe(module_id))
 
     print('DIU OS export re-check')
@@ -844,6 +1080,9 @@ def main(argv):
 
     rep = Report()
     check_level_1(rep, s, series, params, dt, steps)
+    recomputed = is_recomputed(s)
+    if recomputed and not args.reexecute:
+        check_from_the_csv(rep, s, series, params, dt, steps)
     if args.reexecute:
         check_level_2(rep, s, series, params, dt, steps)
     print_columns(s, gene, series, dt)
@@ -854,8 +1093,10 @@ def main(argv):
     rep.line('Repeat comparisons', 'repeat')
     if args.reexecute:
         rep.line('Re-execution', 'reexecute')
+    elif recomputed:
+        rep.line('Recomputed numbers', 'reexecute')
     print_limits(module_id, args.reexecute, bool(s['run'].get('fit')),
-                 len(s['spine']['attempts']))
+                 len(s['spine']['attempts']), recomputed)
 
     if rep.failed:
         code, text = 1, 'MISMATCH: ' + '; '.join(rep.failed)
