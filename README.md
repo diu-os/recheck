@@ -53,7 +53,7 @@ python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3
 | `metrics.... recomputed ... = recorded` | version 4: one number of one series, or of the worst one (section 6) |
 | `within_bounds recomputed ... = recorded` | version 4: whether the parameters lie in the domain of the model (section 6) |
 | `outcome recomputed ... = recorded` | the verdict from the criterion and these numbers (section 6). Level 2 for older exports |
-| `only the code of the gene could report this number` | a Python gene spoke about itself; the bar was not applied to that number |
+| `only the code of the gene could report this number` | a Python gene spoke about itself. A bar on `fit.*` or `metrics.*` is not applied; a bar on another output is applied to what the gene reported |
 | `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
 | `criterion bar ... = diu-kernel ...` | where the bar was published; compare the date and the value yourself (section 4) |
 | `criterion bar: not checked: ...` | the export does not say where the bar was published; the reason follows |

@@ -977,7 +977,8 @@ def check_self_reported(rep, found, recorded):
     if named:
         print('  %s: only the code of the gene could report this number about itself. It is'
               % ', '.join(named))
-        print('  not a measurement, and the bar was not applied to it.')
+        print('  not a measurement: a bar on fit.* or metrics.* is not applied to a Python gene. A')
+        print('  bar on another output is applied to what the gene reported.')
     rep.same('no fit.* or metrics.* among the measurements of a run that is not a fit',
              [k for k in ('fit', 'metrics') if k in recorded], [])
 
