@@ -14,6 +14,7 @@ and no DIU OS code. You do not need Rust or access to the DIU OS repository.
 - **Level 1** recomputes every digest (SHA-256 fingerprint) in the export from the files. In an
   export of manifest version 4 it also works out, from the CSV and the data, the metrics of every
   series, whether the parameters lie in the domain of the model, and the verdict (PASS, FAIL, ...).
+  Version 5 is for a Python gene whose prediction DIU OS judged; see section 6a.
 - **Level 2** solves the model again (Rosenzweig-MacArthur or SIR) and compares every number. For
   an export of an older version it works out R-squared and the verdict here.
 
@@ -54,6 +55,7 @@ python3 -I recheck.py fixtures/rm_prod_3a0c98e9/manifest.json fixtures/rm_prod_3
 | `within_bounds recomputed ... = recorded` | version 4: whether the parameters lie in the domain of the model (section 6) |
 | `outcome recomputed ... = recorded` | the verdict from the criterion and these numbers (section 6). Level 2 for older exports |
 | `only the code of the gene could report this number` | a Python gene spoke about itself. A bar on `fit.*` or `metrics.*` is not applied; a bar on another output is applied to what the gene reported |
+| `spoiled by the gene, no outcome` | version 5: an attempt that ended in an exception, took too long or gave an unusable answer |
 | `[NOT CHECKED]` | the export lacks what is needed; the reason follows |
 | `criterion bar ... = diu-kernel ...` | where the bar was published; compare the date and the value yourself (section 4) |
 | `criterion bar: not checked: ...` | the export does not say where the bar was published; the reason follows |
@@ -71,6 +73,8 @@ manifest says the same thing in two places, so they are counted apart.
 | 0 | every digest was recomputed and matches |
 | 1 | at least one value does not match; the last line names it |
 | 2 | nothing failed, but something could not be checked, or the files are unusable, or level 2 was asked for another model |
+
+For a gene on contract v2, `--reexecute` gives 2: the script never runs the code of a gene.
 
 ## 4. What a match proves, and what it does not
 
@@ -112,7 +116,8 @@ You do not have to trust the script either: sections 5 to 7 are enough to write 
   version 4, `termination`) is taken from the export. Before version 4 so is `within_bounds`;
 - the measurements of *other* attempts of the same experiment. The script checks that their
   outcomes follow from their recorded measurements, no more;
-- what a Python gene computed. Its code is not in the export;
+- what a Python gene of the older contract (v1) computed. Its code is not in the export. For
+  contract v2 see section 6a;
 - who made the export, and when. No digest covers the author, title, dates or the list of other
   experiments. Someone who edits the files and recomputes every digest passes level 1. This is
   why you ask for `evidence_digest` by another route.
@@ -293,6 +298,59 @@ them. They are not among the measurements, so a bar on them finds no number and 
 `steps`), and only the second table applies. Level 2 compares each metric of the criterion with the
 new result.
 
+## 6a. A gene on contract v2 (manifest version 5)
+
+The author writes a Python function `simulate(params, t)`. It gets the parameters, the starting
+values and the times, never the observations, and returns one value per time for each series. DIU OS
+runs it twice in two new containers and computes every number below itself. Whatever else the gene
+returns is dropped.
+
+**Declared before the run** (`system.declaration`, its digest is `declaration_digest`): the
+criterion, the data set by digest, which column is which series and its standard deviation, the
+SHA-256 of the code, every parameter with its `min` and `max`, every starting value, where the
+values come from (`params_source`) and who proposed them.
+
+**What the script works out again:**
+
+- every digest of section 7, and that the declaration, the data, the code and the evidence name
+  each other;
+- the CSV: `t`, then for each series `<key>_data`, `<key>_prediction` and `<key>_residual`
+  (prediction - data);
+- `metrics` by the formulas of section 6, series by series in the order of the declaration. The
+  times are those of the data; nothing is interpolated;
+- `k`: how many starting values were read off the data (`from_data`). `points`: rows times series;
+- `within_bounds`: every parameter lies between its `min` and `max`; null is no limit;
+- the outcome. It is `INCONCLUSIVE`, and the criterion is not read, if one of these is true; the
+  reasons are in `assessment.inconclusive`:
+
+| Reason | Meaning |
+|---|---|
+| `repeat_differs` | the second run gave another prediction (`repeat_digest` is not `result_digest`) |
+| `params_out_of_bounds` | `within_bounds` is false |
+| `too_few_points` | `k` is not below `points` |
+| `metrics_not_finite` | a squared error is not a finite number; there are no `metrics` then |
+
+Otherwise the second table of section 6 gives the outcome.
+
+- `chi2_reduced` = (sum of `chi2` over the series) / (points - k). It is in the export only if every
+  series has a standard deviation and the values did not come from these data.
+
+**An attempt the gene spoiled** (an exception, more than 5 seconds, NaN, a wrong length, a missing or
+an extra series) stays in the list of attempts with `failure` and without an outcome. This is also
+done for the older contract.
+
+**What it does not show:**
+
+- that this code gives this prediction. The script does not run it, and that the two runs of DIU OS
+  agreed is the word of DIU OS;
+- where the parameters come from. That is the author's word. If they were fitted to these data or
+  the source is unknown, the export says "this is not a forecast";
+- whether the data are written inside the code. With `code.disclosure` = `full` the code is in
+  `system.code.source` and you can read it. With `hash_only` nobody but the author can;
+- that the bar was declared before the run. `system.timestamps` has room for timestamps from
+  outside; it is empty today, and no digest covers it;
+- PASS means that this model met this bar on these data, not that the model is right.
+
 ## 7. The digests
 
 A digest is computed in two steps:
@@ -319,6 +377,11 @@ Canonical JSON here means:
 | run `evidence_digest` | each item of `system.spine.attempts` | the `evidence` object of that attempt |
 | export `evidence_digest` | `system.evidence` | `{schema, run_id, attempts}` |
 | `dataset_digest` | `system.run.fit.dataset.content_digest` | `system.run.fit.dataset.raw`: `{columns, data, row_count}` |
+| `content_hash`, contract v2 | `system` | `system.prediction`: `{t, series}` |
+| `declaration_digest` | `system` | `system.declaration` as it stands |
+| `dataset_digest`, contract v2 | `system.dataset.content_digest` | `system.dataset.raw` |
+
+`system.code.sha256` is the SHA-256 of the code itself, in UTF-8, not of a JSON string.
 
 In detail:
 
@@ -330,6 +393,10 @@ In detail:
   `criterion_outcome` and `fit` (data set digest, column binding and starting point, or null).
   In schema 2 `params` holds every parameter, `measurements` of a fit also hold `metrics` and
   `fit.termination` (why the solver stopped). One experiment can hold attempts of both schemas.
+  Schema 3 (contract v2, and attempts a gene of either contract spoiled) holds `schema`,
+  `module_id`, `engine_ref`, `contract`, `params`, `result_digest`, `criterion_digest`,
+  `declaration_digest`, `environment` (image and library versions), `assessment`, `measurements`,
+  `criterion_outcome`, `failure` and `fit` (always null). What does not apply is null.
 - **export `evidence_digest`**: `schema` is `diu.export-evidence/1`, `run_id` is `system.run.id`,
   and `attempts` is the list of `{run_id, result_digest, evidence_digest}` in the order of
   `system.spine.attempts`. So no attempt of the experiment can be added or hidden.
@@ -388,6 +455,10 @@ For readers who do have the source. The first two files are also public, in
 | `export_evidence` | `evidence.rs` `export_evidence`, `export_attempt` |
 | the data set as hashed | `datasets.rs` `canonical_form` |
 | `read_series` | `exports.rs` `download_timeseries_csv` |
+| `read_predictions` | `export_declared.rs` `csv` |
+| `declared_outcome` | `evidence.rs` `declared_outcome` |
+| `declared_metrics` | `declared_run.rs` `measure`; `fitting/metrics.rs` `record` |
+| `within` | `declared.rs` `within_bounds` |
 
 ## 10. Which exports are supported
 
@@ -395,12 +466,15 @@ For readers who do have the source. The first two files are also public, in
 |---|---|---|
 | `rosenzweig_macarthur`, `sir` | yes | yes |
 | `seir_latent`, `burton_dst` | yes | no (exit 2) |
+| a Python gene on contract v2 | yes | no (exit 2) |
 | others | all digests except `content_hash` (exit 2) | no (exit 2) |
 
-Manifest versions 2, 3 and 4. Version 3 (since D-145) adds who declared the bar and where it was
+Manifest versions 2, 3, 4 and 5. Version 3 (since D-145) adds who declared the bar and where it was
 published; every digest is computed as in version 2. Version 4 (since D-147) adds the metrics of
-every series, why the solver stopped and the evidence schema of each attempt. An older copy of this
-script refuses version 4 with exit code 2: take the current one. Exports of a fit sealed before mid-December 2026 do not contain the data
+every series, why the solver stopped and the evidence schema of each attempt. Version 5 (since D-147,
+contract v2) is used only for an experiment on a gene of contract v2, or with an attempt that a gene
+spoiled; all others stay at version 4. An older copy of this script refuses a version it does not
+know with exit code 2: take the current one. Exports of a fit sealed before mid-December 2026 do not contain the data
 set, so `dataset_digest` (and, at level 2, R-squared and the outcome) cannot be checked and the
 exit code is 2. The same happens if the data times need more than 1 000 000 steps.
 
@@ -415,6 +489,9 @@ exit code is 2. The same happens if the data times need more than 1 000 000 step
 - `fixtures/rm_v4_local`, `fixtures/sir_v4_local`: version 4, written by the tests of the server.
   The Hudson Bay fit under the platform's bar (FAIL), and SIR with noise under the author's (PASS).
 - `fixtures/sir_v4_mixed_local`: version 4, an old and a new attempt in one experiment.
+- `fixtures/logistic_v5_full_local`, `fixtures/logistic_v5_hash_only_local`: version 5, logistic growth
+  on contract v2. The first discloses the code and lists two spoiled attempts; the second withholds
+  the code, and its parameters were fitted to the same data.
 - `fixtures/*.json`: small test vectors. `r_squared_vectors.json` and `outcome_vectors.json` cover
   the cases of section 6 and can test a script of your own.
 - `test_recheck.py`: the tests. Run `python3 -I test_recheck.py -v`.
