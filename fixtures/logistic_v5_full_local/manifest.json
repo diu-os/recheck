@@ -6,7 +6,7 @@
       "organization": null
     },
     "description": null,
-    "project_id": "783a6366-4638-4104-827b-a8d9fceed0f3",
+    "project_id": "7f00ad18-5e74-425c-917c-d64aa65872fc",
     "title": "Logistic growth"
   },
   "epistemic_notice": "This export certifies computational integrity, not scientific validity (DIU OS D-107). Empirical results carry a plausibility ceiling — never truth.",
@@ -105,7 +105,7 @@
       "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
       "dataset": {
         "content_digest": "1e1a0ea304df8d01a991b3dbeb33e6f5ec2386701e885b22862f92b23bfeccc4",
-        "id": "207a24aa-4685-4172-90a0-95cad9474c81"
+        "id": "f43e9c69-b9ad-4e10-82a2-772991e54073"
       },
       "initial": [
         {
@@ -132,6 +132,7 @@
           "value": 100.0
         }
       ],
+      "params_reference": "Test data made with r = 0.5, K = 100, N0 = 10",
       "params_source": "published",
       "proposed_by": "human",
       "schema": "diu.declaration/1",
@@ -148,8 +149,8 @@
         "unit": "year"
       }
     },
-    "declaration_digest": "7d3d1538a57ab66bd4d00b2ceb54ac12f2d5e3f6bc87fe0f44ac7c68d086410e",
-    "engine_ref": "diu_simulation_engine@34cea96",
+    "declaration_digest": "9bf8e47e3ac22fa6b173479b48d80c5f5aabae7c100e9a17094e9071041b8607",
+    "engine_ref": "diu_simulation_engine@6e18b85",
     "environment": {
       "image": "sha256:fafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafa",
       "numpy": "2.2.6",
@@ -158,13 +159,13 @@
     },
     "evidence": {
       "attested_field": "evidence_digest",
-      "evidence_digest": "00e8ac903d5490eb0106fd1126f60d7028f1692cbf4a79c820c65d0b9bed7f1a",
+      "evidence_digest": "00a274be581b8a1ffdb4496c3f1a875a90f30021dd6ec3d064687b62bc97b151",
       "kernel_version": "0.5.2",
       "outcome_verifiable": true,
       "run_schema": "diu.evidence/3",
       "schema": "diu.export-evidence/1"
     },
-    "export_id": "58f13017-28dc-4362-aaa1-439c305a9eef",
+    "export_id": "6ff4604b-f61d-40dd-9a90-7352bafe9080",
     "hash_scope": "rfc8785-sha256 over full run result (= module_runs.result_digest)",
     "module_id": "logistic_v2",
     "module_version": "0.1.0",
@@ -174,7 +175,8 @@
       "r": 0.5
     },
     "params_source": {
-      "notice": "As stated by the author. DIU OS did not check where the values come from.",
+      "notice": "As stated by the author, not checked by DIU OS.",
+      "reference": "Test data made with r = 0.5, K = 100, N0 = 10",
       "value": "published"
     },
     "prediction": {
@@ -236,11 +238,11 @@
         "within_bounds": true
       },
       "chi2_reduced": 1.0929033508844728,
-      "created_at": "2026-12-31T09:48:30.022593Z",
+      "created_at": "2026-12-31T11:26:57.498275Z",
       "epistemic_type": "hypothesis",
-      "evidence_digest": "cd7bdff9042eb47879b65462e1beefb93b8ffd15b3916db71b220b499308e6a2",
+      "evidence_digest": "06911b05c6d5748ca9e66de81af73d0d0c09979ef271b232015d1f714e978623",
       "execution_class": "python_sandbox",
-      "id": "94cb111b-86dd-4d31-9d88-df399808469f",
+      "id": "3857676a-a53e-4d82-bbc4-c1dcd8f6509c",
       "metrics": {
         "k": 0,
         "r2_min": 0.9954704917601096,
@@ -258,7 +260,7 @@
       "run_kind": "prediction",
       "seed": null
     },
-    "sealed_at": "2026-12-31T09:48:30Z",
+    "sealed_at": "2026-12-31T11:26:57Z",
     "spine": {
       "attempts": [
         {
@@ -268,8 +270,8 @@
             "contract": 2,
             "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
             "criterion_outcome": null,
-            "declaration_digest": "7d3d1538a57ab66bd4d00b2ceb54ac12f2d5e3f6bc87fe0f44ac7c68d086410e",
-            "engine_ref": "diu_simulation_engine@34cea96",
+            "declaration_digest": "9bf8e47e3ac22fa6b173479b48d80c5f5aabae7c100e9a17094e9071041b8607",
+            "engine_ref": "diu_simulation_engine@6e18b85",
             "environment": null,
             "failure": {
               "code": "exception",
@@ -286,13 +288,13 @@
             "result_digest": "cf7544dd9c20bd7faf14b4c283747f7a4092fc9b624d1b5f97ba25e766793de3",
             "schema": "diu.evidence/3"
           },
-          "evidence_digest": "4feca384f453021089d78379b24fa30ea657eddd1df01faf2c9a5ffec70e9bb6",
+          "evidence_digest": "3ac167c2d0b02152998a2e0f0f3751f4c4c6e87aeedd1aab7127665195304937",
           "evidence_schema": "diu.evidence/3",
           "failure": {
             "code": "exception",
             "message": "the gene raised ValueError at line 4 of its code"
           },
-          "id": "3c75753f-2a9e-4161-ab7f-0d3ee2beeea4",
+          "id": "feb200b9-ab52-4e44-a91f-0330faad57cb",
           "measurements": null,
           "outcome_verifiable": true,
           "result_digest": "cf7544dd9c20bd7faf14b4c283747f7a4092fc9b624d1b5f97ba25e766793de3"
@@ -304,8 +306,8 @@
             "contract": 2,
             "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
             "criterion_outcome": null,
-            "declaration_digest": "7d3d1538a57ab66bd4d00b2ceb54ac12f2d5e3f6bc87fe0f44ac7c68d086410e",
-            "engine_ref": "diu_simulation_engine@34cea96",
+            "declaration_digest": "9bf8e47e3ac22fa6b173479b48d80c5f5aabae7c100e9a17094e9071041b8607",
+            "engine_ref": "diu_simulation_engine@6e18b85",
             "environment": null,
             "failure": {
               "code": "series_not_finite",
@@ -322,13 +324,13 @@
             "result_digest": "fcb0221e86b651cae3f7cf1719d0d3aad80c7083b8adfa00291bcdc2caa5cfae",
             "schema": "diu.evidence/3"
           },
-          "evidence_digest": "4fa9f0bcde18a6520b885cf9ee5a484be95815d9631ecb910ac119563e4065c7",
+          "evidence_digest": "2bb02706396181ab10ca5313f465dc3debb9277b06e6701bea2b66eccc6ca39c",
           "evidence_schema": "diu.evidence/3",
           "failure": {
             "code": "series_not_finite",
             "message": "the series `N` holds NaN or infinity in 1 of 20 values"
           },
-          "id": "9cfaa795-d4a2-47b0-829a-a03174e8dfd9",
+          "id": "770967f1-99b5-4990-8a52-7c951473e779",
           "measurements": null,
           "outcome_verifiable": true,
           "result_digest": "fcb0221e86b651cae3f7cf1719d0d3aad80c7083b8adfa00291bcdc2caa5cfae"
@@ -346,8 +348,8 @@
             "contract": 2,
             "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
             "criterion_outcome": "PASS",
-            "declaration_digest": "7d3d1538a57ab66bd4d00b2ceb54ac12f2d5e3f6bc87fe0f44ac7c68d086410e",
-            "engine_ref": "diu_simulation_engine@34cea96",
+            "declaration_digest": "9bf8e47e3ac22fa6b173479b48d80c5f5aabae7c100e9a17094e9071041b8607",
+            "engine_ref": "diu_simulation_engine@6e18b85",
             "environment": {
               "image": "sha256:fafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafa",
               "numpy": "2.2.6",
@@ -380,9 +382,9 @@
             "result_digest": "67c2a8f27856a0fc4a16036c935d410f03e2e8ecfd7c6d8b1e68ea16dbd6d59d",
             "schema": "diu.evidence/3"
           },
-          "evidence_digest": "cd7bdff9042eb47879b65462e1beefb93b8ffd15b3916db71b220b499308e6a2",
+          "evidence_digest": "06911b05c6d5748ca9e66de81af73d0d0c09979ef271b232015d1f714e978623",
           "evidence_schema": "diu.evidence/3",
-          "id": "94cb111b-86dd-4d31-9d88-df399808469f",
+          "id": "3857676a-a53e-4d82-bbc4-c1dcd8f6509c",
           "measurements": {
             "metrics": {
               "k": 0,
@@ -415,15 +417,15 @@
       "criterion_outcome": "PASS",
       "criterion_source": null,
       "declared_by": "author",
-      "experiment_id": "77fe65f2-4a44-4445-8f65-a15ef508916e",
+      "experiment_id": "60dee2e2-86a3-4ece-952d-1cfa84f0248d",
       "file_drawer_scope": "project_module",
       "hypothesis_experiments": [
         {
           "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
-          "declared_at": "2026-12-31T09:48:29.941987Z",
+          "declared_at": "2026-12-31T11:26:57.378506Z",
           "declared_by": "author",
-          "first_execution_at": "2026-12-31T09:48:29.968851Z",
-          "id": "77fe65f2-4a44-4445-8f65-a15ef508916e",
+          "first_execution_at": "2026-12-31T11:26:57.416552Z",
+          "id": "60dee2e2-86a3-4ece-952d-1cfa84f0248d",
           "kind": "confirmatory",
           "outcomes": [
             null,
@@ -433,10 +435,10 @@
         },
         {
           "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
-          "declared_at": "2026-12-31T09:48:30.026538Z",
+          "declared_at": "2026-12-31T11:26:57.504910Z",
           "declared_by": "author",
-          "first_execution_at": "2026-12-31T09:48:30.055304Z",
-          "id": "b48ce9fb-4e1e-4bf4-b832-f03db5c55580",
+          "first_execution_at": "2026-12-31T11:26:57.546806Z",
+          "id": "5b24b6fc-c455-42f4-8b9c-91124e6930d9",
           "kind": "confirmatory",
           "outcomes": [
             "PASS"

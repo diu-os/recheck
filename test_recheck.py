@@ -702,6 +702,8 @@ class Recheck(unittest.TestCase):
     def test_declared_exports(self):
         for fixture, digests, says in (
                 (V2_FULL, 9, ('system.code.source: read it',
+                              'Test data made with r = 0.5, K = 100, N0 = 10',
+                              '(as stated by the author, not checked)',
                               'spoiled by the gene, no outcome',
                               'whether a starting value stated as a number (N0)')),
                 (V2_HASH, 6, ('the author did not disclose it',
@@ -766,6 +768,9 @@ class Recheck(unittest.TestCase):
         def value(s, ev):
             s['declaration']['params'][0]['value'] = 0.6
 
+        def reference(s, ev):
+            s['declaration']['params_reference'] = 'doi:10.0000/other'
+
         def sigma(s, ev):
             s['declaration']['series'][0]['sigma'] = 20.0
 
@@ -780,6 +785,7 @@ class Recheck(unittest.TestCase):
                 ('outcome', outcome, 'outcome (recomputed)'),
                 ('bound', bound, 'within_bounds (recomputed)'),
                 ('value', value, 'declared values = evidence'),
+                ('reference', reference, 'declared reference of the values = export'),
                 ('sigma', sigma, 'declared sigma = data set')):
             for careful in (False, True):
                 with self.subTest(what, careful=careful):

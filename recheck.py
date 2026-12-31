@@ -1161,6 +1161,8 @@ def check_declared(rep, s, table):
             ('declared values = evidence', values, ev['params']),
             ('declared source of the values = export', d['params_source'],
              s['params_source']['value']),
+            ('declared reference of the values = export', d['params_reference'],
+             s['params_source']['reference']),
             ('declared sigma = data set', [one['sigma'] for one in d['series']],
              [number(columns[one['column']]['uncertainty']) or None for one in d['series']]),
             ('declared units = data set', [d['time']['unit']] + [one['unit'] for one in d['series']],
@@ -1226,7 +1228,10 @@ def print_declared_limits(s, forecast):
     else:
         print('  - whether the data are written inside the code. The code is in the manifest,')
         print('    system.code.source: read it')
-    print('  - where the parameters come from. The author says: %s' % safe(s['params_source']['value']))
+    print('  - where the parameters come from: %s' % safe(s['params_source']['value']))
+    if s['params_source']['reference'] is not None:
+        print('    %s' % safe(s['params_source']['reference']))
+    print('    (as stated by the author, not checked)')
     if not forecast:
         print('    So this is not a forecast: a match may only show that the values were fitted')
     marked = [safe(one['key']) for one in s['declaration']['initial'] if one['from_data'] is None]
@@ -1279,6 +1284,8 @@ def print_limits(module_id, reexecuted, has_fit, attempts, recomputed):
             print('    are right (same)')
     if has_fit:
         print('  - that the data are right: their values, units and source')
+        print('  - that the solver found the best parameters: a FAIL after a fit means that the')
+        print('    solver did not find parameters that clear the bar, not that none exist')
         print('  - that repeating the fit gives these parameters. What the solver reported about')
         if recomputed:
             print('    itself (converged, stalled, gradient_norm, termination, iterations) is taken')

@@ -6,7 +6,7 @@
       "organization": null
     },
     "description": null,
-    "project_id": "783a6366-4638-4104-827b-a8d9fceed0f3",
+    "project_id": "7f00ad18-5e74-425c-917c-d64aa65872fc",
     "title": "Logistic growth"
   },
   "epistemic_notice": "This export certifies computational integrity, not scientific validity (DIU OS D-107). Empirical results carry a plausibility ceiling — never truth.",
@@ -104,7 +104,7 @@
       "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
       "dataset": {
         "content_digest": "1e1a0ea304df8d01a991b3dbeb33e6f5ec2386701e885b22862f92b23bfeccc4",
-        "id": "207a24aa-4685-4172-90a0-95cad9474c81"
+        "id": "f43e9c69-b9ad-4e10-82a2-772991e54073"
       },
       "initial": [
         {
@@ -134,6 +134,7 @@
           "value": 100.0
         }
       ],
+      "params_reference": null,
       "params_source": "fitted_same_data",
       "proposed_by": "human",
       "schema": "diu.declaration/1",
@@ -150,8 +151,8 @@
         "unit": "year"
       }
     },
-    "declaration_digest": "62ec0be7536955e3259be0cd4402b5567e9d1aed086a9fe195222ff8f28d242c",
-    "engine_ref": "diu_simulation_engine@34cea96",
+    "declaration_digest": "ddca7e588860114c3b2530da64bbbcc38f815ff588fda370119e0421eec255ad",
+    "engine_ref": "diu_simulation_engine@6e18b85",
     "environment": {
       "image": "sha256:fafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafa",
       "numpy": "2.2.6",
@@ -160,13 +161,13 @@
     },
     "evidence": {
       "attested_field": "evidence_digest",
-      "evidence_digest": "9734de5ec1b48ef8f07d3c5e05315a0530c5550a12e89f7d0520cdaa047acc40",
+      "evidence_digest": "c31719ddb23d83b0c416cfb72e1de3e6227beda7d2d2fdcb0e011d211402e96e",
       "kernel_version": "0.5.2",
       "outcome_verifiable": true,
       "run_schema": "diu.evidence/3",
       "schema": "diu.export-evidence/1"
     },
-    "export_id": "4dece2c3-8495-480f-b101-4d2852d08278",
+    "export_id": "1e59f91e-3b90-4475-a4f6-b88df5522096",
     "hash_scope": "rfc8785-sha256 over full run result (= module_runs.result_digest)",
     "module_id": "logistic_v2",
     "module_version": "0.1.0",
@@ -176,7 +177,8 @@
       "r": 0.5
     },
     "params_source": {
-      "notice": "As stated by the author. DIU OS did not check where the values come from.",
+      "notice": "As stated by the author, not checked by DIU OS.",
+      "reference": null,
       "value": "fitted_same_data"
     },
     "prediction": {
@@ -237,11 +239,11 @@
         "repeat_digest": "d390ba1c6eb710a1c4443edf3a3004bed8465b0da4bc9ad34282b81a500ea340",
         "within_bounds": true
       },
-      "created_at": "2026-12-31T09:48:30.055304Z",
+      "created_at": "2026-12-31T11:26:57.546806Z",
       "epistemic_type": "hypothesis",
-      "evidence_digest": "ed230dabe54c1e5f66f3a369c3df135fb3057f79df2730776887cc8e29a79fd9",
+      "evidence_digest": "f76736e4e81ec376d57fe6d8e52f00677b1628f89839cb224d1149e037b6110b",
       "execution_class": "python_sandbox",
-      "id": "0c040f24-bd76-4734-8722-f99af660c853",
+      "id": "1999cd1c-a428-47f3-8a7a-4ec0bdd58385",
       "metrics": {
         "k": 1,
         "r2_min": 0.9826685177001648,
@@ -260,7 +262,7 @@
       "run_kind": "prediction",
       "seed": null
     },
-    "sealed_at": "2026-12-31T09:48:30Z",
+    "sealed_at": "2026-12-31T11:26:57Z",
     "spine": {
       "attempts": [
         {
@@ -276,8 +278,8 @@
             "contract": 2,
             "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
             "criterion_outcome": "PASS",
-            "declaration_digest": "62ec0be7536955e3259be0cd4402b5567e9d1aed086a9fe195222ff8f28d242c",
-            "engine_ref": "diu_simulation_engine@34cea96",
+            "declaration_digest": "ddca7e588860114c3b2530da64bbbcc38f815ff588fda370119e0421eec255ad",
+            "engine_ref": "diu_simulation_engine@6e18b85",
             "environment": {
               "image": "sha256:fafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafa",
               "numpy": "2.2.6",
@@ -310,9 +312,9 @@
             "result_digest": "d390ba1c6eb710a1c4443edf3a3004bed8465b0da4bc9ad34282b81a500ea340",
             "schema": "diu.evidence/3"
           },
-          "evidence_digest": "ed230dabe54c1e5f66f3a369c3df135fb3057f79df2730776887cc8e29a79fd9",
+          "evidence_digest": "f76736e4e81ec376d57fe6d8e52f00677b1628f89839cb224d1149e037b6110b",
           "evidence_schema": "diu.evidence/3",
-          "id": "0c040f24-bd76-4734-8722-f99af660c853",
+          "id": "1999cd1c-a428-47f3-8a7a-4ec0bdd58385",
           "measurements": {
             "metrics": {
               "k": 1,
@@ -345,15 +347,15 @@
       "criterion_outcome": "PASS",
       "criterion_source": null,
       "declared_by": "author",
-      "experiment_id": "b48ce9fb-4e1e-4bf4-b832-f03db5c55580",
+      "experiment_id": "5b24b6fc-c455-42f4-8b9c-91124e6930d9",
       "file_drawer_scope": "project_module",
       "hypothesis_experiments": [
         {
           "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
-          "declared_at": "2026-12-31T09:48:29.941987Z",
+          "declared_at": "2026-12-31T11:26:57.378506Z",
           "declared_by": "author",
-          "first_execution_at": "2026-12-31T09:48:29.968851Z",
-          "id": "77fe65f2-4a44-4445-8f65-a15ef508916e",
+          "first_execution_at": "2026-12-31T11:26:57.416552Z",
+          "id": "60dee2e2-86a3-4ece-952d-1cfa84f0248d",
           "kind": "confirmatory",
           "outcomes": [
             null,
@@ -363,10 +365,10 @@
         },
         {
           "criterion_digest": "a172de20dbca5bc7972e942c2f46947db08ab07e839a7c96d7df94c23a6f6a51",
-          "declared_at": "2026-12-31T09:48:30.026538Z",
+          "declared_at": "2026-12-31T11:26:57.504910Z",
           "declared_by": "author",
-          "first_execution_at": "2026-12-31T09:48:30.055304Z",
-          "id": "b48ce9fb-4e1e-4bf4-b832-f03db5c55580",
+          "first_execution_at": "2026-12-31T11:26:57.546806Z",
+          "id": "5b24b6fc-c455-42f4-8b9c-91124e6930d9",
           "kind": "confirmatory",
           "outcomes": [
             "PASS"

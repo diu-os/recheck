@@ -4,7 +4,9 @@ A small Python script for anyone who received a result from [DIU OS](https://diu
 wants to check it without trusting DIU OS.
 
 **First outside check.** An independent programmer re-ran the export of run 929c47f6 on their
-own machine without DIU OS code and got a full MATCH (17 Dec 2026).
+own machine without DIU OS code and got a full MATCH (17 Dec 2026). This confirmed the arithmetic:
+these parameters give this R-squared and this verdict. It did not test whether better parameters
+exist. They do, in the same domain, with an R-squared of about 0.95 (correction of 31 Dec 2026).
 
 `recheck.py` checks an export of DIU OS on your own computer. It needs no account, no network
 and no DIU OS code. You do not need Rust or access to the DIU OS repository.
@@ -111,6 +113,8 @@ You do not have to trust the script either: sections 5 to 7 are enough to write 
 - that the data are right: their values, units and source;
 - that the model suits the data, that the parameters can be determined from it, or that the
   criterion is a sensible one;
+- that the solver found the best parameters: a FAIL after a fit means that the solver did not find
+  parameters that clear the bar, not that none exist;
 - that repeating the fit gives the same parameters. The fitting itself is not repeated, so what
   the solver reported about itself (`converged`, `stalled`, `gradient_norm`, `iterations` and, in
   version 4, `termination`) is taken from the export. Before version 4 so is `within_bounds`;
@@ -308,7 +312,8 @@ returns is dropped.
 **Declared before the run** (`system.declaration`, its digest is `declaration_digest`): the
 criterion, the data set by digest, which column is which series and its standard deviation, the
 SHA-256 of the code, every parameter with its `min` and `max`, every starting value, where the
-values come from (`params_source`) and who proposed them.
+values come from (`params_source`), the reference the author gives for them (`params_reference`: a DOI,
+an address or a citation, for `published` and `fitted_other_data` only) and who proposed them.
 
 **What the script works out again:**
 
@@ -343,7 +348,8 @@ done for the older contract.
 
 - that this code gives this prediction. The script does not run it, and that the two runs of DIU OS
   agreed is the word of DIU OS;
-- where the parameters come from. That is the author's word. If they were fitted to these data or
+- where the parameters come from. That is the author's word, the reference included; the script
+  prints it and does not look it up. If they were fitted to these data or
   the source is unknown, the export says "this is not a forecast";
 - whether the data are written inside the code. With `code.disclosure` = `full` the code is in
   `system.code.source` and you can read it. With `hash_only` nobody but the author can;
@@ -482,7 +488,7 @@ exit code is 2. The same happens if the data times need more than 1 000 000 step
 
 - `recheck.py`: the script. It is all you need.
 - `fixtures/rm_prod_3a0c98e9`: a real export from diu-os.com, a fit to the Hudson Bay hare and
-  lynx data. The author's name was replaced with "Test Author"; no digest covers it.
+  lynx data. Its FAIL describes the solver, not the model: see the correction at the top. The author's name was replaced with "Test Author"; no digest covers it.
 - `fixtures/rm_hudson_bay_local`, `fixtures/sir_local`: exports from a test server.
 - `fixtures/sir_noise_local`: SIR fitted to random noise on a test server. The overall R-squared
   passes the bar and no column does.
