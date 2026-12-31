@@ -27,6 +27,9 @@ SIR_NOISE = 'sir_noise_local'
 RM_V4 = 'rm_v4_local'
 SIR_V4 = 'sir_v4_local'
 MIXED = 'sir_v4_mixed_local'
+# Manifest version 5, evidence schema 3 (D-147, contract v2).
+V2_FULL = 'logistic_v5_full_local'
+V2_HASH = 'logistic_v5_hash_only_local'
 PROD_HASH = '624541ff9928ad962d387a6531cafc21ac19e187dff1fc9c5e1509abc57dd3ec'
 
 
@@ -693,6 +696,146 @@ class Recheck(unittest.TestCase):
                     'initial': list(g['initial']), 'domain': list(g['domain'])}
                 for m, g in recheck.MODULES.items() if 'fitted' in g}
         self.assertEqual(mine, table)
+
+    # -- contract v2: the gene predicts, DIU OS judges ------------------------
+
+    def test_declared_exports(self):
+        for fixture, digests, says in (
+                (V2_FULL, 9, ('system.code.source: read it',
+                              'spoiled by the gene, no outcome',
+                              'whether a starting value stated as a number (N0)')),
+                (V2_HASH, 6, ('the author did not disclose it',
+                              'this is not a forecast',
+                              'N0 from data row 0 recomputed'))):
+            with self.subTest(fixture):
+                out = self.assert_result(run(*paths(fixture)), 0)
+                self.assertIn('Independent digests : %d of %d match' % (digests, digests), out)
+                self.assertIn('outcome recomputed PASS = recorded', out)
+                self.assertIn('that this code gives this prediction', out)
+                self.assertIn('where the parameters come from', out)
+                for part in says:
+                    self.assertIn(part, out)
+                rc, _, err = run(*paths(fixture), '--reexecute')
+                self.assertEqual(rc, 2)
+                self.assertIn('does not run the code of a gene', err)
+
+    def forge_v2(self, edit, careful, fixture=V2_FULL):
+        """`edit(system, evidence)`; careful = every digest worked out again after it."""
+        def change(s):
+            attempt = exported(s)
+            edit(s, attempt['evidence'])
+            if not careful:
+                return
+            ev = attempt['evidence']
+            s['declaration_digest'] = recheck.digest(s['declaration'])
+            s['content_hash'] = recheck.digest(s['prediction'])
+            ev['declaration_digest'] = s['declaration_digest']
+            for holder in (s, attempt, ev):
+                holder['result_digest'] = s['content_hash']
+            ev['assessment']['repeat_digest'] = s['content_hash']
+            attempt['measurements'] = ev['measurements']
+            attempt['criterion_outcome'] = ev['criterion_outcome']
+            s['spine']['criterion_outcome'] = ev['criterion_outcome']
+            s['run']['metrics'] = ev['measurements']['metrics']
+            s['run']['assessment'] = ev['assessment']
+            reseal(s)
+        return run(*self.damaged(fixture, change))
+
+    def test_declared_one_changed_number_is_found(self):
+        def metric(name, value):
+            def edit(s, ev):
+                node = ev['measurements']['metrics']
+                *way, last = name.split('.')
+                for key in way:
+                    node = node[key]
+                node[last] = value
+            return edit
+
+        def predicted(s, ev):
+            s['prediction']['series']['N'][3] += 1e-9
+
+        def outcome(s, ev):
+            ev['criterion_outcome'] = 'FAIL'
+
+        def assessed(key, value):
+            return lambda s, ev: ev['assessment'].update({key: value})
+
+        def bound(s, ev):
+            s['declaration']['params'][0]['max'] = 0.4
+
+        def value(s, ev):
+            s['declaration']['params'][0]['value'] = 0.6
+
+        def sigma(s, ev):
+            s['declaration']['series'][0]['sigma'] = 20.0
+
+        for what, edit, name in (
+                ('r2_min', metric('r2_min', 0.99), 'metrics.r2_min (recomputed)'),
+                ('sse', metric('series.N.sse', 1.0), 'metrics.series.N.sse (recomputed)'),
+                ('metrics.k', metric('k', 3), 'metrics.k (recomputed)'),
+                ('k', assessed('k', 3), 'k (recomputed)'),
+                ('points', assessed('points', 21), 'points (recomputed)'),
+                ('within_bounds', assessed('within_bounds', False), 'within_bounds (recomputed)'),
+                ('prediction', predicted, 'CSV'),
+                ('outcome', outcome, 'outcome (recomputed)'),
+                ('bound', bound, 'within_bounds (recomputed)'),
+                ('value', value, 'declared values = evidence'),
+                ('sigma', sigma, 'declared sigma = data set')):
+            for careful in (False, True):
+                with self.subTest(what, careful=careful):
+                    self.assert_result(self.forge_v2(edit, careful), 1, name if careful else '')
+
+    def test_declared_files_that_do_not_belong_together(self):
+        def code(s, ev):
+            s['code']['source'] += '# edited'
+        self.assert_result(self.forge_v2(code, True), 1, 'code sha256')
+
+        def row(text):
+            lines = text.split('\n')
+            lines[4] = lines[4].replace('.', '.1', 1)
+            return '\n'.join(lines)
+        self.assert_result(run(*self.damaged(V2_FULL, edit_csv=row)), 1, 'CSV')
+
+        def short(text):
+            return text[:text.rstrip('\n').rindex('\n') + 1]
+        self.assert_result(run(*self.damaged(V2_FULL, edit_csv=short)), 1, 'CSV')
+
+        def cell(s, ev):
+            s['declaration']['initial'][0]['value'] = 10.0
+            ev['params']['N0'] = s['params']['N0'] = 10.0
+        self.assert_result(self.forge_v2(cell, True, V2_HASH), 1, 'N0 from data row 0 (recomputed)')
+
+        def forecast(s, ev):
+            del s['run']['not_a_forecast']
+        self.assert_result(self.forge_v2(forecast, False, V2_HASH), 1, '"not a forecast"')
+
+    def test_a_spoiled_attempt_cannot_be_given_an_outcome(self):
+        def edit(s):
+            spoiled = s['spine']['attempts'][0]
+            self.assertIsNotNone(spoiled['failure'])
+            for holder in (spoiled, spoiled['evidence']):
+                holder['criterion_outcome'] = 'PASS'
+            spoiled['evidence_digest'] = recheck.digest(spoiled['evidence'])
+            reseal(s)
+        self.assert_result(run(*self.damaged(V2_FULL, edit)), 1, 'outcome of attempt')
+
+    def test_declared_outcome_reasons(self):
+        bar = {'all': [{'metric': 'metrics.r2_min', 'op': 'ge', 'threshold': 0.5}]}
+        fine = {'repeat_digest': 'a', 'within_bounds': True, 'k': 1, 'points': 2}
+        good = {'metrics': {'r2_min': 0.9}}
+        for change, measured, want in (
+                ({}, good, ('PASS', [])),
+                ({}, {'metrics': {'r2_min': 0.1}}, ('FAIL', [])),
+                ({}, {'metrics': {}}, ('NOT_APPLICABLE', [])),
+                ({'repeat_digest': 'b'}, good, ('INCONCLUSIVE', ['repeat_differs'])),
+                ({'within_bounds': False, 'k': 2}, good,
+                 ('INCONCLUSIVE', ['params_out_of_bounds', 'too_few_points'])),
+                ({}, {}, ('INCONCLUSIVE', ['metrics_not_finite']))):
+            with self.subTest(change=change, measured=measured):
+                self.assertEqual(
+                    recheck.declared_outcome(bar, 'a', dict(fine, **change), measured), want)
+        self.assertIsNone(recheck.declared_metrics(
+            {'series': [{'key': 'N', 'sigma': None}]}, [[1.0, 2.0]], [[1e200, 1e200]], 0))
 
     def test_reexecute_does_not_run_away(self):
         m, c = self.damaged(PROD, lambda s: s['reexecution'].update(steps=10 ** 15))

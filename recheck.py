@@ -3,6 +3,10 @@
 
 usage: python3 -I recheck.py MANIFEST.json TIMESERIES.csv [--reexecute]
 
+An export of a gene on contract v2 (manifest version 5: the gene predicts, DIU OS judges)
+is checked by rules of its own: every digest, every metric from the prediction and the
+data, the bounds, k and the outcome. The code of the gene is never run.
+
 Level 1 (always): recompute every digest of the export from the files alone.
 For an export of manifest version 4 also recompute, from the CSV and the data,
 every metric of a fit, whether its parameters lie in the domain of the model,
@@ -100,7 +104,12 @@ REEXECUTABLE = ('rosenzweig_macarthur', 'sir')
 # reason the solver stopped, and reads no `fit.*` or `metrics.*` from a gene's answer.
 SCHEMA_1 = 'diu.evidence/1'
 SCHEMA_2 = 'diu.evidence/2'
-RUN_SCHEMAS = (SCHEMA_1, SCHEMA_2)
+# A prediction of a gene on contract v2, or an attempt that a gene of either contract
+# spoiled: an exception, too much time, an answer that cannot be used. The latter has no
+# outcome.
+SCHEMA_3 = 'diu.evidence/3'
+RUN_SCHEMAS = (SCHEMA_1, SCHEMA_2, SCHEMA_3)
+DECLARATION_SCHEMA = 'diu.declaration/1'
 EXPORT_SCHEMA = 'diu.export-evidence/1'
 
 
@@ -601,8 +610,8 @@ def read_manifest(path):
         doc = doc.get('sealed_manifest', doc)  # the page wraps the manifest, the API does not
     if not isinstance(doc, dict) or not isinstance(doc.get('system'), dict):
         raise Unusable('this is not a DIU OS export manifest')
-    if doc.get('manifest_version') not in ('2', '3', '4'):
-        raise Unusable('manifest version %s is not supported, only "2", "3" and "4"'
+    if doc.get('manifest_version') not in ('2', '3', '4', '5'):
+        raise Unusable('manifest version %s is not supported, only "2" to "5"'
                        % json.dumps(doc.get('manifest_version')))
     return doc['system']
 
@@ -703,7 +712,9 @@ def check_level_1(rep, s, series, params, dt, steps):
     attempts = spine['attempts']
 
     print('\nLevel 1: digests recomputed from the files')
-    if series is None:
+    if 'prediction' in s:
+        rep.digest('digest', 'content_hash', lambda: s['prediction'], s['content_hash'])
+    elif series is None:
         rep.skip('content_hash', 'module %s is unknown to this script' % safe(s['module_id']))
     else:
         rep.digest('digest', 'content_hash',
@@ -871,7 +882,8 @@ def is_recomputed(s):
     Read from the evidence, which a digest covers, and not from manifest_version,
     which none does.
     """
-    return any(isinstance(a['evidence'], dict) and a['evidence'].get('schema') == SCHEMA_2
+    return any(isinstance(a['evidence'], dict)
+               and a['evidence'].get('schema') in (SCHEMA_2, SCHEMA_3)
                for a in s['spine']['attempts'])
 
 
@@ -989,6 +1001,9 @@ def check_verdict(rep, s, again, params, dt, steps):
         ev = a['evidence']
         if not isinstance(ev, dict) or ev.get('schema') not in RUN_SCHEMAS:
             continue  # level 1 has named it as not checked
+        if ev['schema'] == SCHEMA_3:
+            check_recorded_attempt(rep, s, a)
+            continue
         mine = a['id'] == s['run']['id']
         name = 'outcome' if mine else 'outcome of attempt %s' % safe(a['id'])[:8]
         what = name
@@ -1007,6 +1022,250 @@ def check_verdict(rep, s, again, params, dt, steps):
         rep.recomputed(name, outcome, a['criterion_outcome'])
         if mine:
             rep.recomputed('outcome of the export', outcome, spine['criterion_outcome'])
+
+
+# -- Contract v2: the gene predicts, DIU OS judges -----------------------------
+
+def declared_outcome(criterion, result_digest, assessment, measurements):
+    """(outcome, why it is INCONCLUSIVE before the bar is asked).
+
+    Repeats: evidence.rs::declared_outcome.
+    """
+    why = []
+    if assessment['repeat_digest'] != result_digest:
+        why.append('repeat_differs')
+    if assessment['within_bounds'] is not True:
+        why.append('params_out_of_bounds')
+    if assessment['k'] >= assessment['points']:
+        why.append('too_few_points')
+    if 'metrics' not in measurements:
+        why.append('metrics_not_finite')
+    return ('INCONCLUSIVE' if why else expected_outcome(criterion, measurements, False)), why
+
+
+def check_recorded_attempt(rep, s, a):
+    """The outcome of an attempt of schema 3, from what is recorded about it."""
+    ev, name = a['evidence'], 'attempt %s' % safe(a['id'])[:8]
+    if ev['failure'] is not None:
+        print('  %s: spoiled by the gene, no outcome: %s'
+              % (name, safe(ev['failure'].get('message'))))
+        rep.same(name + ': failure = evidence', a.get('failure'), ev['failure'])
+        rep.recomputed('outcome of ' + name, None, a['criterion_outcome'])
+        return
+    outcome, why = declared_outcome(s['spine']['criterion'], ev['result_digest'],
+                                    ev['assessment'], ev['measurements'])
+    rep.recomputed('outcome of ' + name, outcome, a['criterion_outcome'])
+    rep.recomputed('reasons of ' + name, why, ev['assessment']['inconclusive'])
+
+
+def within(p):
+    """Repeats: declared.rs::within_bounds. A limit that is null is no limit."""
+    return ((p['min'] is None or p['value'] >= p['min'])
+            and (p['max'] is None or p['value'] <= p['max']))
+
+
+def declared_metrics(declaration, observed, predicted, k):
+    """Repeats: fitting/metrics.rs::record. None if a squared error is not finite."""
+    series = {}
+    for d, y, m in zip(declaration['series'], observed, predicted):
+        one = series_metrics(y, m, number(d['sigma']))
+        if not math.isfinite(one['sse']):
+            return None
+        series[d['key']] = one
+    found = {'series': series, 'k': k}
+    r2 = [one.get('r2') for one in series.values()]
+    if None not in r2:
+        found['r2_min'] = min(r2)
+    return found
+
+
+def read_predictions(path, keys):
+    """[t, data, prediction, residual, data, ...] per row.
+
+    Repeats (backwards): export_declared.rs::csv.
+    """
+    names = ['t'] + [key + part for key in keys for part in ('_data', '_prediction', '_residual')]
+    try:
+        with open(path, newline='', encoding='utf-8-sig') as f:
+            rows = csv.reader(f)
+            header = next(rows, [])
+            if header != names:
+                raise Unusable('the CSV header is %s, expected %s'
+                               % (','.join(header)[:80], ','.join(names)))
+            table = []
+            for row in rows:
+                if len(row) != len(names) or not all(map(NUMBER.match, row)):
+                    raise Unusable('CSV line %d is not %d numbers' % (rows.line_num, len(names)))
+                table.append([float(v) for v in row])
+            return table
+    except (OSError, ValueError, csv.Error) as e:
+        raise Unusable('cannot read the CSV: %s' % e)
+
+
+def check_table(rep, table, times, keys, observed, predicted):
+    """The CSV holds the data and the prediction of the manifest, and their difference."""
+    expected = [[t] + [v for y, m in zip(observed, predicted) for v in (y[i], m[i], m[i] - y[i])]
+                for i, t in enumerate(times)]
+    differ = next((i for i, (a, b) in enumerate(zip(table, expected)) if a != b), None)
+    ok = len(table) == len(expected) and differ is None
+    rep._count('reexecute', ok)
+    if ok:
+        print('  [MATCH] CSV: %d rows hold the data, the prediction and their difference'
+              % len(table))
+        return
+    rep.failed.append('CSV')
+    print('  [MISMATCH] CSV: %s' % ('%d rows, the data set has %d' % (len(table), len(expected))
+                                    if differ is None else 'row %d differs from the manifest'
+                                    % (differ + 1)))
+
+
+def check_declared(rep, s, table):
+    """Everything about the exported prediction that follows from the files."""
+    spine, run, d = s['spine'], s['run'], s['declaration']
+    a = [x for x in spine['attempts'] if x['id'] == run['id']][0]
+    ev = a['evidence']
+    if d.get('schema') != DECLARATION_SCHEMA:
+        raise Unusable('unknown declaration schema %s' % safe(d.get('schema')))
+    raw = s['dataset']['raw']
+    times = column(raw['data'], d['time']['column'])
+    observed = [column(raw['data'], one['column']) for one in d['series']]
+    keys = [one['key'] for one in d['series']]
+    predicted = [column(s['prediction']['series'], key) for key in keys]
+    if any(len(v) != len(times) for v in observed + predicted):
+        raise Unusable('the data and the prediction differ in length')
+
+    print('\nThe prediction against its declaration')
+    rep.digest('digest', 'declaration_digest', lambda: d, s['declaration_digest'])
+    # Repeats: datasets.rs::canonical_form.
+    rep.digest('digest', 'dataset_digest', lambda: raw, s['dataset']['content_digest'])
+    source = s['code'].get('source')
+    if source is not None:
+        computed = hashlib.sha256(source.encode('utf-8')).hexdigest()
+        ok = computed == s['code']['sha256']
+        rep._count('digest', ok)
+        print('  [%s] code sha256' % ('MATCH' if ok else 'MISMATCH'))
+        print('      computed %s' % computed)
+        print('      recorded %s' % safe(s['code']['sha256']))
+        if not ok:
+            rep.failed.append('code sha256')
+    values = {p['key']: p['value'] for p in d['params'] + d['initial']}
+    columns = {c['name']: c for c in raw['columns']}
+    for name, left, right in (
+            ('declaration_digest = evidence', s['declaration_digest'], ev['declaration_digest']),
+            ('declared criterion = spine', d['criterion'], spine['criterion']),
+            ('declared criterion_digest = spine', d['criterion_digest'], spine['criterion_digest']),
+            ('declared module = module', d['module_id'], s['module_id']),
+            ('declared data = data set', d['dataset']['content_digest'],
+             s['dataset']['content_digest']),
+            ('declared code = code', d['code_sha256'], s['code']['sha256']),
+            ('declared values = evidence', values, ev['params']),
+            ('declared source of the values = export', d['params_source'],
+             s['params_source']['value']),
+            ('declared sigma = data set', [one['sigma'] for one in d['series']],
+             [number(columns[one['column']]['uncertainty']) or None for one in d['series']]),
+            ('declared units = data set', [d['time']['unit']] + [one['unit'] for one in d['series']],
+             [columns[c]['unit'] for c in [d['time']['column']] + [one['column']
+                                                                   for one in d['series']]]),
+            ('environment = evidence', s['environment'], ev['environment']),
+            ('run.assessment = evidence', run['assessment'], ev['assessment']),
+            ('run.metrics = evidence', run['metrics'], ev['measurements'].get('metrics')),
+            ('times of the prediction = data', s['prediction']['t'], times)):
+        rep.same(name, left, right)
+
+    print('\nRecomputed from the prediction, the data and the declaration')
+    print('  Tolerance: none. The metrics use + - * / and a square root; IEEE 754 fixes the')
+    print('  last bit of each.')
+    check_table(rep, table, times, keys, observed, predicted)
+    taken = 0
+    for one in d['initial']:
+        cell = one['from_data']
+        if cell is not None:
+            taken += 1
+            rep.recomputed('%s from data row %d' % (safe(one['key']), cell['row']),
+                           column(raw['data'], cell['column'])[cell['row']], one['value'])
+    metrics = declared_metrics(d, observed, predicted, taken)
+    mine = dict(leaves(metrics or {}))
+    theirs = dict(leaves(ev['measurements'].get('metrics') or {}))
+    for path in sorted(set(mine) | set(theirs)):
+        rep.recomputed('metrics.' + safe(path), mine.get(path), theirs.get(path))
+    assessment = {'repeat_digest': ev['assessment']['repeat_digest'], 'k': taken,
+                  'within_bounds': all(map(within, d['params'])),
+                  'points': sum(map(len, observed))}
+    for key in ('k', 'points', 'within_bounds'):
+        rep.recomputed(key, assessment[key], ev['assessment'][key])
+    outcome, why = declared_outcome(spine['criterion'], s['content_hash'], assessment,
+                                    {} if metrics is None else {'metrics': metrics})
+    rep.recomputed('reasons for INCONCLUSIVE', why, ev['assessment']['inconclusive'])
+    rep.recomputed('outcome', outcome, a['criterion_outcome'])
+    rep.recomputed('outcome of the export', outcome, spine['criterion_outcome'])
+
+    forecast = d['params_source'] in ('published', 'fitted_other_data')
+    chi2 = [one.get('chi2') for one in (metrics or {'series': {'': {}}})['series'].values()]
+    free = assessment['points'] - taken
+    per_freedom = None
+    if forecast and None not in chi2 and free > 0:
+        total = 0.0
+        for v in chi2:
+            total += v
+        per_freedom = total / free
+    rep.recomputed('chi2 per degree of freedom', per_freedom, run.get('chi2_reduced'))
+    rep.same('"not a forecast" is said when it must be', 'not_a_forecast' in run, not forecast)
+    for other in spine['attempts']:
+        if other is not a and isinstance(other['evidence'], dict):
+            check_recorded_attempt(rep, s, other)
+    return forecast
+
+
+def print_declared_limits(s, forecast):
+    print('\nWhat this script does not check')
+    print('  - that this code gives this prediction. The code is not run here, and that DIU OS')
+    print('    ran it twice and got the same is its own word')
+    if s['code'].get('source') is None:
+        print('  - the code itself: the author did not disclose it. The model cannot be run again')
+        print('    from this export, and data written inside the code cannot be seen')
+    else:
+        print('  - whether the data are written inside the code. The code is in the manifest,')
+        print('    system.code.source: read it')
+    print('  - where the parameters come from. The author says: %s' % safe(s['params_source']['value']))
+    if not forecast:
+        print('    So this is not a forecast: a match may only show that the values were fitted')
+    marked = [safe(one['key']) for one in s['declaration']['initial'] if one['from_data'] is None]
+    if marked:
+        print('  - whether a starting value stated as a number (%s) was read off the data'
+              % ', '.join(marked))
+    print('  - that the bar was declared before the run: only DIU OS says when. No timestamp from')
+    print('    outside is in the export')
+    print('  - that the data are right: their values, units and source')
+    print('  - statistical adequacy. PASS means that this model met this bar on these data, not')
+    print('    that the model is right')
+    print('  - who made the export: someone who edits the files and recomputes every digest and')
+    print('    number passes. Compare the export evidence_digest with a copy you got from')
+    print('    somewhere else')
+
+
+def main_declared(s, args):
+    """An export of a gene on contract v2."""
+    if args.reexecute:
+        raise Unusable('--reexecute is not possible for a gene on contract v2: this script does '
+                       'not run the code of a gene. Without the option it checks everything else')
+    if s['prediction'] is None:
+        raise Unusable('the exported attempt was spoiled by the gene and has no prediction; '
+                       'export another run of the experiment, it lists this attempt')
+    table = read_predictions(args.csv, [one['key'] for one in s['declaration']['series']])
+    print('  csv      : %s (%d rows)' % (safe(args.csv), len(table)))
+    print('  contract : v2, the gene predicts and DIU OS judges')
+    print('  code     : %s, sha256 %s' % (safe(s['code']['disclosure']), safe(s['code']['sha256'])))
+
+    rep = Report()
+    check_level_1(rep, s, None, None, None, None)
+    forecast = check_declared(rep, s, table)
+    print_bar_source(s)
+    print('\nSummary')
+    rep.line('Independent digests', 'digest')
+    rep.line('Repeat comparisons', 'repeat')
+    rep.line('Recomputed numbers', 'reexecute')
+    print_declared_limits(s, forecast)
+    return verdict(rep)
 
 
 def print_limits(module_id, reexecuted, has_fit, attempts, recomputed):
@@ -1049,13 +1308,18 @@ def main(argv):
 
     s = read_manifest(args.manifest)
     module_id = s['module_id']
-    if args.reexecute and module_id not in REEXECUTABLE:
+    # Read from the evidence, which a digest covers.
+    declared = any(a['id'] == s['run']['id'] and isinstance(a['evidence'], dict)
+                   and a['evidence'].get('contract') == 2 for a in s['spine']['attempts'])
+    if args.reexecute and not declared and module_id not in REEXECUTABLE:
         raise Unusable('re-execution not supported for %s' % safe(module_id))
 
     print('DIU OS export re-check')
     print('  manifest : %s' % safe(args.manifest))
     print('  module   : %s' % safe(module_id))
     print('  run      : %s' % safe(s['run']['id']))
+    if declared:
+        return main_declared(s, args)
 
     gene = MODULES.get(module_id) if isinstance(module_id, str) else None
     series = params = dt = steps = None
@@ -1098,7 +1362,11 @@ def main(argv):
         rep.line('Recomputed numbers', 'reexecute')
     print_limits(module_id, args.reexecute, bool(s['run'].get('fit')),
                  len(s['spine']['attempts']), recomputed)
+    return verdict(rep)
 
+
+def verdict(rep):
+    """The RESULT line and the exit code."""
     if rep.failed:
         code, text = 1, 'MISMATCH: ' + '; '.join(rep.failed)
     elif rep.unchecked:
